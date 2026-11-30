@@ -1,9 +1,9 @@
 """Employer job postings and their required skills (FP-EMP-2)."""
 from django.conf import settings
 from django.db import models
-from django.db.models.functions import Lower
 
 from common.constraints import not_blank
+from matching.services import normalize_skill
 
 
 class Job(models.Model):
@@ -59,24 +59,32 @@ class Job(models.Model):
         return [skill.name for skill in self.required_skills.all()]
 
 
+class RequiredSkillQuerySet(models.QuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        objs = list(objs)
+        for skill in objs:
+            skill._prepare_name()
+        return super().bulk_create(objs, *args, **kwargs)
+
+
 class RequiredSkill(models.Model):
     """One required skill on a posting. An empty set is a valid posting.
 
-    ``name`` keeps the employer's original casing for display; uniqueness is
-    case-insensitive and leading/trailing whitespace is stripped on save, so
-    ``Python`` and ``python`` cannot both be stored on the same posting.
-    Scoring still normalizes with ``matching.normalize_skills``.
+    ``name`` keeps the trimmed spelling for display. Uniqueness uses the
+    shared matching key, stored as UTF-8 bytes for collation-independent equality.
     """
 
     job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="required_skills")
     name = models.CharField(max_length=100)
+    normalized_name = models.BinaryField(editable=False)
+
+    objects = RequiredSkillQuerySet.as_manager()
 
     class Meta:
         ordering = ["id"]
         constraints = [
             models.UniqueConstraint(
-                Lower("name"),
-                "job",
+                fields=["job", "normalized_name"],
                 name="jobs_required_skill_unique_per_job",
             ),
             models.CheckConstraint(
@@ -88,6 +96,12 @@ class RequiredSkill(models.Model):
     def __str__(self) -> str:
         return self.name
 
-    def save(self, *args, **kwargs):
+    def _prepare_name(self):
         self.name = self.name.strip()
-        super().save(*args, **kwargs)
+        self.normalized_name = normalize_skill(self.name).encode("utf-8")
+
+    def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+        self._prepare_name()
+        if update_fields is not None and "name" in update_fields:
+            update_fields = {*update_fields, "normalized_name"}
+        super().save(force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields)

@@ -26,7 +26,7 @@ Job 1 ── N Application N ── 1 User(Candidate)
    一个雇主只有一份公司资料，URL 里不出现 profile ID，避免"猜 profile id 越权"这一类攻击面。
 
 3. **技能用子表，不用 JSON 字段。**
-   `RequiredSkill.name` 保留雇主输入的原始大小写用于展示；唯一性由 `UNIQUE (job_id, LOWER(name))` 保证，保存前 `strip()`。评分仍由 `matching.normalize_skills` 做完整归一化。岗位可以没有任何技能，此时 `required_skill_names == []`，按 `FP-MATCH-1` 得 100 分。
+   `RequiredSkill.name` 去掉首尾空白后保留原始大小写用于展示。岗位技能去重和评分共用 `strip().lower()`，数据库通过 `UNIQUE (job_id, normalized_name)` 对规范化后的 UTF-8 字节保证唯一性。岗位可以没有任何技能，此时 `required_skill_names == []`，按 `FP-MATCH-1` 得 100 分。
 
 4. **`Application.job` 使用 `on_delete=PROTECT`。**
    删除有申请的岗位抛 `ProtectedError`，接口层映射为 `409` 且所有行不变（`FP-EMP-2`）。这是数据库层保证，不是"先查再删"的竞态写法。

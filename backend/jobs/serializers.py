@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
 from jobs.models import Job
+from matching.services import normalize_skill
 
 
 class SkillListField(serializers.ListField):
@@ -22,10 +23,8 @@ class SkillListField(serializers.ListField):
         cleaned, seen = [], set()
         for item in items:
             name = item.strip()
-            if not name:
-                continue
-            key = name.casefold()
-            if key in seen:
+            key = normalize_skill(name)
+            if not key or key in seen:
                 continue
             seen.add(key)
             cleaned.append(name)

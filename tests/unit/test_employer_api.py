@@ -201,6 +201,39 @@ def test_fp_emp_2_skills_are_trimmed_and_deduplicated_case_insensitively(client,
     assert RequiredSkill.objects.count() == 2
 
 
+def test_required_skills_follow_matching_lowercase_rules(client, employer, candidate_client, candidate_put):
+    response = signed_in(client, employer).post(JOBS, {
+        "title": "Unicode skills",
+        "description": "Match distinct skills.",
+        "required_skills": ["ß", "ss"],
+    }, format="json")
+    assert response.status_code == 201
+    posting = response.json()["data"]
+
+    profile = candidate_put(candidate_client, "/api/candidate/profile/", {"display_name": "Alice", "skills": ["ss"]})
+    assert profile.status_code == 200
+    recommendations = candidate_client.get("/api/candidate/recommendations/")
+    assert recommendations.status_code == 200
+    match = next(row for row in recommendations.json()["data"] if row["id"] == posting["id"])
+    assert (posting["required_skills"], match["match_score"]) == (["ß", "ss"], 50)
+
+
+@pytest.mark.parametrize("method,expected_status", [("post", 201), ("patch", 200)])
+def test_distinct_unicode_skill_names_survive_database_uniqueness(client, employer, method, expected_status):
+    client = signed_in(client, employer)
+    skills = ["İOS", "iOS"]
+    if method == "post":
+        response = client.post(JOBS, {
+            "title": "Mobile Engineer", "description": "Build mobile apps.", "required_skills": skills,
+        }, format="json")
+    else:
+        job = create_job(employer)
+        response = client.patch(f"{JOBS}{job.pk}/", {"required_skills": skills}, format="json")
+
+    assert response.status_code == expected_status
+    assert response.json()["data"]["required_skills"] == skills
+
+
 @pytest.mark.parametrize(
     "body",
     [

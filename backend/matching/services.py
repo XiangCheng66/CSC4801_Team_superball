@@ -3,6 +3,11 @@
 from collections.abc import Iterable, Mapping
 
 
+def normalize_skill(skill: str) -> str:
+    """Return the lowercase key for one skill (FP-MATCH-1)."""
+    return skill.strip().lower()
+
+
 def normalize_skills(skills: Iterable[str]) -> frozenset[str]:
     """Trim, lowercase, discard blanks and deduplicate a collection of strings.
 
@@ -16,7 +21,7 @@ def normalize_skills(skills: Iterable[str]) -> frozenset[str]:
     for skill in skills:
         if not isinstance(skill, str):
             raise TypeError("Each skill must be a string.")
-        value = skill.strip().lower()
+        value = normalize_skill(skill)
         if value:
             normalized.add(value)
     return frozenset(normalized)
