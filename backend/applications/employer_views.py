@@ -4,6 +4,7 @@ The scoring and ordering come from ``matching.rank_applicants`` so candidates
 and employers share one implementation. Rows are rendered from an explicit
 field whitelist: resumes, emails and password hashes never reach an employer.
 """
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
@@ -121,17 +122,21 @@ class ApplicationStatusView(APIView):
         serializer = ApplicationStatusInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         application = get_object_or_404(
-            Application.objects.select_related(
-                "job__employer", "candidate__candidate_profile", "booking__slot",
-            ),
+            Application.objects.select_related("job"),
             pk=application_id,
         )
         if application.job.employer_id != request.user.pk:
             raise PermissionDenied("You do not own this job.")
-        application.status = serializer.validated_data["status"]
-        application.save(update_fields=["status", "updated_at"])
-        job = Job.objects.prefetch_related("required_skills").get(pk=application.job_id)
+        with transaction.atomic():
+            application.status = serializer.validated_data["status"]
+            application.save(update_fields=["status", "updated_at"])
+            # A booking may commit while the status write waits for the application row.
+            updated = (
+                Application.objects.select_related("job", "candidate__candidate_profile", "booking__slot")
+                .prefetch_related("job__required_skills")
+                .get(pk=application_id)
+            )
         score = calculate_match_score(
-            candidate_skills(application.candidate), job.required_skill_names,
+            candidate_skills(updated.candidate), updated.job.required_skill_names,
         )
-        return Response({"data": applicant_row(application, score)})
+        return Response({"data": applicant_row(updated, score)})
