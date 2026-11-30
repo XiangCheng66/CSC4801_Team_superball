@@ -170,6 +170,34 @@ def test_status_change_keeps_booking_visible_and_slot_protected(case, status):
     assert Booking.objects.count() == 1
 
 
+def test_status_patch_response_includes_booking_created_before_status_write(case, monkeypatch):
+    application = case['apps'][0]
+    api = client(case['employer'])
+    api.get('/api/auth/csrf/')
+    original_save = Application.save
+
+    def book_then_save(instance, *args, **kwargs):
+        # The booking becomes visible after the status view reads the application.
+        create_booking(case['candidate'], **body(case))
+        return original_save(instance, *args, **kwargs)
+
+    monkeypatch.setattr(Application, 'save', book_then_save)
+    response = api.patch(
+        f'/api/employer/applications/{application.pk}/status/',
+        {'status': 'Accepted'},
+        format='json',
+        HTTP_X_CSRFTOKEN=api.cookies['csrftoken'].value,
+    )
+
+    assert response.status_code == 200
+    row = response.json()['data']
+    assert row['status'] == 'Accepted'
+    booking = Booking.objects.get(application=application)
+    assert row['booking'] is not None
+    assert row['booking']['id'] == booking.pk
+    assert row['booking']['slot_id'] == booking.slot_id
+
+
 def test_service_permissions_and_unexpected_integrity_error(case):
     for user, error in [(AnonymousUser(), NotAuthenticated), (case['employer'], PermissionDenied)]:
         with pytest.raises(error):
