@@ -96,7 +96,7 @@ Python 用例位于 [tests/unit](tests/unit/)，表中以 `文件::用例` 标�
 | [项目规格](SPEC.zh.md) · [English](SPEC.md) | 架构、数据模型、界面、权限、匹配与预约事务 |
 | [接口契约](docs/API_CONTRACT.md) · [匹配契约](docs/MATCHING_CONTRACT.md) · [预约契约](docs/BOOKING_CONTRACT.md) | 请求、响应与业务规则 |
 | [演示数据](docs/DEMO_DATA.md) | 完整数据集与重置范围 |
-| [审计 Issue Form](.github/ISSUE_TEMPLATE/audit_bug_report.yml) · [审计标签配置](.github/labels.yml) | 跨组审计报告入口与标签定义 |
+| [审计问题表单](.github/ISSUE_TEMPLATE/) · [审计标签配置](.github/labels.yml) | 跨组审计报告入口与标签定义 |
 | [课程项目页](https://sra-research.github.io/CSC4801/project.html) | 课程要求与提交安排 |
 
 ## 已知限制
