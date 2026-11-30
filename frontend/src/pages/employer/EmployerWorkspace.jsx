@@ -31,7 +31,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
   const [applicants, setApplicants] = useState([]);
   const [applicantsBusy, setApplicantsBusy] = useState(false);
   const [applicantsResult, setApplicantsResult] = useState({});
-  const requestedJob = useRef(null);
+  const applicantRequest = useRef(null);
   const listSeparator = language === 'zh' ? '、' : ', ';
 
   useEffect(() => {
@@ -129,6 +129,9 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       setEditing(null);
       setJobResult({ notice: t('employer.updated', { title: updated.title }) });
       onJobsChanged?.();
+      if (applicantRequest.current?.jobId === updated.id) {
+        void loadApplicants(updated.id);
+      }
     } catch (failure) {
       handleFailure(failure, setJobResult);
     } finally {
@@ -144,11 +147,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       await employerApi.deleteJob(job.id);
       setJobs((current) => current.filter((row) => row.id !== job.id));
       if (editing?.id === job.id) setEditing(null);
-      if (applicantsJob === job.id) {
-        requestedJob.current = null;
-        setApplicantsJob(null);
-        setApplicants([]);
-      }
+      if (applicantRequest.current?.jobId === job.id) closeApplicants();
       setJobResult({ notice: t('employer.deleted', { title: job.title }) });
       onJobsChanged?.();
     } catch (failure) {
@@ -158,45 +157,59 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     }
   }
 
-  async function toggleApplicants(job) {
-    if (applicantsJob === job.id) {
-      requestedJob.current = null;
-      setApplicantsJob(null);
-      setApplicants([]);
-      setApplicantsResult({});
-      return;
-    }
-    requestedJob.current = job.id;
-    setApplicantsJob(job.id);
+  function closeApplicants() {
+    applicantRequest.current = null;
+    setApplicantsJob(null);
+    setApplicants([]);
+    setApplicantsResult({});
+    setApplicantsBusy(false);
+  }
+
+  async function loadApplicants(jobId) {
+    const request = { jobId };
+    applicantRequest.current = request;
+    setApplicantsJob(jobId);
     setApplicants([]);
     setApplicantsResult({});
     setApplicantsBusy(true);
     try {
-      const rows = await employerApi.listApplicants(job.id);
-      if (requestedJob.current !== job.id) return; // A newer request owns the panel.
+      const rows = await employerApi.listApplicants(jobId);
+      if (applicantRequest.current !== request) return;
       setApplicants(rows);
     } catch (failure) {
-      if (requestedJob.current !== job.id) return;
+      if (applicantRequest.current !== request) return;
       if (failure.status === 401) onLoggedOut();
       else setApplicantsResult({ error: failure.message });
     } finally {
-      if (requestedJob.current === job.id) setApplicantsBusy(false);
+      if (applicantRequest.current === request) setApplicantsBusy(false);
     }
   }
 
+  function toggleApplicants(job) {
+    if (applicantRequest.current?.jobId === job.id) closeApplicants();
+    else void loadApplicants(job.id);
+  }
+
   async function changeStatus(row, status) {
-    if (applicantsBusy || status === row.status) return;
+    const request = applicantRequest.current;
+    if (!request || applicantsBusy || status === row.status) return;
     setApplicantsBusy(true);
     setApplicantsResult({});
     try {
       const updated = await employerApi.updateApplicationStatus(row.id, status);
+      if (applicantRequest.current !== request) {
+        // If a refresh raced the status write, load the committed row in rank order.
+        if (applicantRequest.current?.jobId === request.jobId) void loadApplicants(request.jobId);
+        return;
+      }
       setApplicants((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setApplicantsResult({ notice: t('employer.statusChanged', { name: row.display_name, status: statusName(status) }) });
     } catch (failure) {
+      if (applicantRequest.current !== request) return;
       if (failure.status === 401) onLoggedOut();
       else setApplicantsResult({ error: failure.message });
     } finally {
-      setApplicantsBusy(false);
+      if (applicantRequest.current === request) setApplicantsBusy(false);
     }
   }
 
