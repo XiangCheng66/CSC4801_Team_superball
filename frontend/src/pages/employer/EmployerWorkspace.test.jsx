@@ -1,5 +1,5 @@
 import { renderInChinese as render } from '../../test-utils';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import EmployerWorkspace, { splitSkills } from './EmployerWorkspace';
 import { employerApi } from '../../api/employer';
@@ -179,6 +179,62 @@ it('lists applicants with score, skills and status for an owned posting', async 
   expect(screen.getByText('申请人（1）')).toBeInTheDocument();
   expect(screen.getByLabelText('Demo Candidate 1 的申请状态')).toHaveValue('Pending');
   expect(employerApi.listApplicants).toHaveBeenCalledWith(7);
+});
+
+it('refreshes the open applicant panel and reorders scores after job skills change', async () => {
+  const rustApplicant = {
+    ...applicant, id: 12, candidate_id: 6, display_name: 'Demo Candidate 3', skills: ['rust'], match_score: 0,
+  };
+  employerApi.listJobs.mockResolvedValue([job]);
+  employerApi.listApplicants
+    .mockResolvedValueOnce([applicant, rustApplicant])
+    .mockResolvedValueOnce([{ ...rustApplicant, match_score: 100 }, { ...applicant, match_score: 0 }]);
+  employerApi.updateJob.mockResolvedValue({ ...job, required_skills: ['Rust'] });
+  renderWorkspace();
+
+  await screen.findByText(job.title);
+  fireEvent.click(screen.getByRole('button', { name: '申请人' }));
+  const before = await screen.findByRole('list', { name: `${job.title} 的申请人` });
+  const [firstBefore] = within(before).getAllByRole('listitem');
+  expect(firstBefore).toHaveTextContent('Demo Candidate 1');
+  expect(firstBefore).toHaveTextContent('匹配分 100');
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.change(screen.getByLabelText('编辑技能要求'), { target: { value: 'Rust' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await screen.findByText('技能：Rust');
+  await waitFor(() => {
+    const panel = screen.getByRole('list', { name: `${job.title} 的申请人` });
+    const [first, second] = within(panel).getAllByRole('listitem');
+    expect(first).toHaveTextContent('Demo Candidate 3');
+    expect(first).toHaveTextContent('匹配分 100');
+    expect(second).toHaveTextContent('Demo Candidate 1');
+    expect(second).toHaveTextContent('匹配分 0');
+  });
+  expect(employerApi.listApplicants.mock.calls).toEqual([[job.id], [job.id]]);
+});
+
+it('ignores a pre-save applicant response that arrives after the refreshed ranking', async () => {
+  let finishPreviousLoad;
+  const updatedApplicant = { ...applicant, match_score: 0 };
+  employerApi.listJobs.mockResolvedValue([job]);
+  employerApi.listApplicants
+    .mockImplementationOnce(() => new Promise((resolve) => { finishPreviousLoad = resolve; }))
+    .mockResolvedValueOnce([updatedApplicant]);
+  employerApi.updateJob.mockResolvedValue({ ...job, required_skills: ['Rust'] });
+  renderWorkspace();
+
+  await screen.findByText(job.title);
+  fireEvent.click(screen.getByRole('button', { name: '申请人' }));
+  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.change(screen.getByLabelText('编辑技能要求'), { target: { value: 'Rust' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await screen.findByText('匹配分 0');
+  await act(async () => finishPreviousLoad([applicant]));
+  expect(screen.getByText('匹配分 0')).toBeInTheDocument();
+  expect(screen.queryByText('匹配分 100')).not.toBeInTheDocument();
 });
 
 it('shows an empty state when nobody applied', async () => {

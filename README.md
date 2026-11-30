@@ -96,7 +96,7 @@ Python tests are in [tests/unit](tests/unit/) and use `file::test` notation. Fro
 | [SPEC.md](SPEC.md) · [中文](SPEC.zh.md) | Architecture, data model, screens, permissions, matching, and the booking transaction |
 | [API contract](docs/API_CONTRACT.md) · [Matching contract](docs/MATCHING_CONTRACT.md) · [Booking contract](docs/BOOKING_CONTRACT.md) | Requests, responses, and business rules |
 | [Demo data](docs/DEMO_DATA.md) | Full data set and reset scope |
-| [Audit issue form](.github/ISSUE_TEMPLATE/audit_bug_report.yml) · [Audit label definitions](.github/labels.yml) | Peer audit reporting and label configuration |
+| [Audit issue forms](.github/ISSUE_TEMPLATE/) · [Audit label definitions](.github/labels.yml) | Peer audit reporting and label configuration |
 | [Course project page](https://sra-research.github.io/CSC4801/project.html) | Requirements and submission schedule |
 
 ## Known limitations
