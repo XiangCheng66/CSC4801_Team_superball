@@ -249,9 +249,10 @@ it('shows an empty state when nobody applied', async () => {
 });
 
 it('changes an applicant status through the API and reflects the new value', async () => {
+  const updated = { ...applicant, status: 'Interviewing' };
   employerApi.listJobs.mockResolvedValue([job]);
-  employerApi.listApplicants.mockResolvedValue([applicant]);
-  employerApi.updateApplicationStatus.mockResolvedValue({ ...applicant, status: 'Interviewing' });
+  employerApi.listApplicants.mockResolvedValueOnce([applicant]).mockResolvedValueOnce([updated]);
+  employerApi.updateApplicationStatus.mockResolvedValue(updated);
   renderWorkspace();
 
   await screen.findByText('Backend Engineer');
@@ -265,6 +266,45 @@ it('changes an applicant status through the API and reflects the new value', asy
     expect(screen.getByLabelText('Demo Candidate 1 的申请状态')).toHaveValue('Interviewing'),
   );
   expect(screen.getByText('已将「Demo Candidate 1」设为面试中。')).toBeInTheDocument();
+});
+
+it('refreshes the applicant ranking when a status update returns a changed match score', async () => {
+  const second = {
+    ...applicant, id: 12, candidate_id: 6, display_name: 'Demo Candidate 2', skills: ['python'], match_score: 50,
+  };
+  const third = {
+    ...applicant, id: 13, candidate_id: 7, display_name: 'Demo Candidate 3', skills: ['rust'], match_score: 0,
+  };
+  const updated = { ...applicant, skills: ['rust'], match_score: 0, status: 'Rejected' };
+  employerApi.listJobs.mockResolvedValue([job]);
+  employerApi.listApplicants
+    .mockResolvedValueOnce([applicant, second, third])
+    .mockResolvedValueOnce([second, updated, third]);
+  employerApi.updateApplicationStatus.mockResolvedValue(updated);
+  renderWorkspace();
+
+  await screen.findByText(job.title);
+  fireEvent.click(screen.getByRole('button', { name: '申请人' }));
+  const name = `${job.title} 的申请人`;
+  const before = await screen.findByRole('list', { name });
+  expect(within(before).getAllByText(/^匹配分 /).map((score) => score.textContent)).toEqual([
+    '匹配分 100', '匹配分 50', '匹配分 0',
+  ]);
+
+  fireEvent.change(screen.getByLabelText('Demo Candidate 1 的申请状态'), {
+    target: { value: 'Rejected' },
+  });
+
+  await waitFor(() => {
+    const panel = screen.getByRole('list', { name });
+    expect(within(panel).getAllByText(/^匹配分 /).map((score) => score.textContent)).toEqual([
+      '匹配分 50', '匹配分 0', '匹配分 0',
+    ]);
+    const [first] = within(panel).getAllByRole('listitem');
+    expect(first).toHaveTextContent('Demo Candidate 2');
+    expect(within(panel).getByLabelText('Demo Candidate 1 的申请状态')).toHaveValue('Rejected');
+  });
+  expect(employerApi.listApplicants.mock.calls).toEqual([[job.id], [job.id]]);
 });
 
 it('surfaces a failed applicant load without dropping the posting', async () => {

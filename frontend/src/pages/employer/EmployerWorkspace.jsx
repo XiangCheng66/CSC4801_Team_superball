@@ -165,12 +165,12 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     setApplicantsBusy(false);
   }
 
-  async function loadApplicants(jobId) {
+  async function loadApplicants(jobId, notice) {
     const request = { jobId };
     applicantRequest.current = request;
     setApplicantsJob(jobId);
     setApplicants([]);
-    setApplicantsResult({});
+    setApplicantsResult({ notice });
     setApplicantsBusy(true);
     try {
       const rows = await employerApi.listApplicants(jobId);
@@ -179,7 +179,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     } catch (failure) {
       if (applicantRequest.current !== request) return;
       if (failure.status === 401) onLoggedOut();
-      else setApplicantsResult({ error: failure.message });
+      else setApplicantsResult({ notice, error: failure.message });
     } finally {
       if (applicantRequest.current === request) setApplicantsBusy(false);
     }
@@ -197,13 +197,9 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     setApplicantsResult({});
     try {
       const updated = await employerApi.updateApplicationStatus(row.id, status);
-      if (applicantRequest.current !== request) {
-        // If a refresh raced the status write, load the committed row in rank order.
-        if (applicantRequest.current?.jobId === request.jobId) void loadApplicants(request.jobId);
-        return;
-      }
-      setApplicants((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setApplicantsResult({ notice: t('employer.statusChanged', { name: row.display_name, status: statusName(status) }) });
+      if (applicantRequest.current?.jobId !== request.jobId) return;
+      const notice = t('employer.statusChanged', { name: updated.display_name, status: statusName(updated.status) });
+      await loadApplicants(request.jobId, notice);
     } catch (failure) {
       if (applicantRequest.current !== request) return;
       if (failure.status === 401) onLoggedOut();
