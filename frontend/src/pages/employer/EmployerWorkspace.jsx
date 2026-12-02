@@ -14,7 +14,7 @@ export function splitSkills(value) {
     .filter((item, index, all) => all.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === index);
 }
 
-export default function EmployerWorkspace({ user, onLoggedOut, embedded = false, onJobsChanged }) {
+export default function EmployerWorkspace({ user, onLoggedOut, embedded = false, onSchedulingChanged }) {
   const { t, language, statusName } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -106,7 +106,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       setJobs((current) => [...current, created]);
       setDraft(EMPTY_JOB);
       setJobResult({ notice: t('employer.published', { title: created.title }) });
-      onJobsChanged?.();
+      onSchedulingChanged?.();
     } catch (failure) {
       handleFailure(failure, setJobResult);
     } finally {
@@ -128,7 +128,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       setJobs((current) => current.map((job) => (job.id === updated.id ? updated : job)));
       setEditing(null);
       setJobResult({ notice: t('employer.updated', { title: updated.title }) });
-      onJobsChanged?.();
+      onSchedulingChanged?.();
       if (applicantRequest.current?.jobId === updated.id) {
         void loadApplicants(updated.id);
       }
@@ -149,7 +149,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       if (editing?.id === job.id) setEditing(null);
       if (applicantRequest.current?.jobId === job.id) closeApplicants();
       setJobResult({ notice: t('employer.deleted', { title: job.title }) });
-      onJobsChanged?.();
+      onSchedulingChanged?.();
     } catch (failure) {
       handleFailure(failure, setJobResult);
     } finally {
@@ -197,6 +197,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     setApplicantsResult({});
     try {
       const updated = await employerApi.updateApplicationStatus(row.id, status);
+      onSchedulingChanged?.();
       if (applicantRequest.current?.jobId !== request.jobId) return;
       const notice = t('employer.statusChanged', { name: updated.display_name, status: statusName(updated.status) });
       await loadApplicants(request.jobId, notice);

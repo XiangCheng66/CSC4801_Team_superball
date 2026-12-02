@@ -9,9 +9,9 @@ export default function EmployerDashboard({ user, onUserChanged, onLoggedOut }) 
   return <div className="employer-dashboard">
     <AccountHome user={user} onUserChanged={onUserChanged} onLoggedOut={onLoggedOut} />
     <div className="employer-content">
-      <EmployerWorkspace user={user} onLoggedOut={onLoggedOut} embedded onJobsChanged={() => setRevision((value) => value + 1)} />
+      <EmployerWorkspace user={user} onLoggedOut={onLoggedOut} embedded onSchedulingChanged={() => setRevision((value) => value + 1)} />
       <AvailabilityPanel onLoggedOut={onLoggedOut} revision={revision} />
-      <BookingPanel role="Employer" onLoggedOut={onLoggedOut} />
+      <BookingPanel role="Employer" onLoggedOut={onLoggedOut} revision={revision} />
     </div>
   </div>;
 }
