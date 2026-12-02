@@ -1,5 +1,6 @@
 import json
 from io import StringIO
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -89,10 +90,16 @@ def test_candidate_endpoints_check_identity_before_objects(employer_user, path):
     ("profile", {"display_name": "Updated", "skills": []}),
     ("resume", {"resume_text": "Updated"}),
 ])
-def test_missing_owner_has_404_and_own_alias_is_equivalent(candidate_user, candidate_client, candidate_put, resource, body):
-    missing = f"/api/candidate/{resource}s/999999/"
-    assert candidate_client.get(missing).status_code == 404
-    assert candidate_put(candidate_client, missing, body).status_code == 404
+def test_user_id_aliases_check_owner_before_lookup(candidate_user, candidate_client, candidate_put, resource, body):
+    other_owner = f"/api/candidate/{resource}s/{candidate_user.pk + 1}/"
+    with patch("common.permissions.get_object_or_404") as lookup:
+        read = candidate_client.get(other_owner)
+        write = candidate_put(candidate_client, other_owner, body)
+        lookup.assert_not_called()
+    for response in (read, write):
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "permission_denied"
+
     alias = f"/api/candidate/{resource}s/{candidate_user.pk}/"
     assert candidate_put(candidate_client, alias, body).status_code == 200
     assert candidate_client.get(alias).json() == candidate_client.get(f"/api/candidate/{resource}/").json()

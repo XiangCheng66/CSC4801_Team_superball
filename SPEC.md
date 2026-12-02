@@ -28,7 +28,7 @@ Applications and slots reference jobs through `PROTECT`. Bookings protect the li
 
 Registration applies Django password validation and stores a salted PBKDF2-SHA256 hash. Sign-in takes a username and password and matches the username case-insensitively. Registration and sign-in establish a database session with an `HttpOnly` and `SameSite=Lax` cookie. Signing out invalidates the session.
 
-The server derives identity from the session. `IsCandidate` and `IsEmployer` enforce roles. Views and services check object ownership. Protected requests return `401` for unauthenticated callers, `403` for a wrong role or owner, and `404` for a missing object the caller could otherwise access. Lists are scoped to the caller and role.
+The server derives identity from the session. `IsCandidate` and `IsEmployer` enforce roles. Views and services check object ownership. Protected requests return `401` for unauthenticated callers, `403` for a wrong role or owner, and `404` for a missing object the caller could otherwise access. The self-only account, candidate profile and candidate resume endpoints reject a user ID outside the session before looking up the record. Lists are scoped to the caller and role.
 
 ## API
 
