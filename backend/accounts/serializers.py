@@ -23,8 +23,18 @@ class StrictSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class UsernameField(serializers.CharField):
+    def run_validation(self, data=serializers.empty):
+        username = super().run_validation(data)
+        normalized = User.normalize_username(username)
+        # Normalization can expand the value or introduce disallowed characters.
+        if normalized != username:
+            self.run_validators(normalized)
+        return normalized
+
+
 class RegisterSerializer(StrictSerializer):
-    username = serializers.CharField(min_length=3, max_length=150, validators=[UnicodeUsernameValidator()])
+    username = UsernameField(min_length=3, max_length=150, validators=[UnicodeUsernameValidator()])
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
     role = serializers.ChoiceField(choices=User.Role.choices)
@@ -41,5 +51,5 @@ class RegisterSerializer(StrictSerializer):
 
 
 class LoginSerializer(StrictSerializer):
-    username = serializers.CharField(max_length=150)
+    username = UsernameField(max_length=150)
     password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)

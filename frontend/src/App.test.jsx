@@ -1,5 +1,5 @@
 import { LANGUAGE_STORAGE_KEY } from './i18n/languagePreference';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { authApi } from './api/auth';
@@ -11,7 +11,12 @@ import { candidateApi } from './api/candidate';
 
 vi.mock('./api/auth', () => ({ authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn(), workspace: vi.fn() } }));
 vi.mock('./api/candidate', () => ({ candidateApi: { profile: vi.fn(), resume: vi.fn(), saveProfile: vi.fn() } }));
-vi.mock('./api/employer', () => ({ employerApi: { getCompany: vi.fn(), listJobs: vi.fn(), saveCompany: vi.fn(), createJob: vi.fn(), updateJob: vi.fn(), deleteJob: vi.fn() } }));
+vi.mock('./api/employer', () => ({
+  employerApi: {
+    getCompany: vi.fn(), listJobs: vi.fn(), saveCompany: vi.fn(), createJob: vi.fn(), updateJob: vi.fn(), deleteJob: vi.fn(),
+    listApplicants: vi.fn(), updateApplicationStatus: vi.fn(),
+  },
+}));
 vi.mock('./api/scheduling', () => ({ availabilityApi: { jobs: vi.fn(), list: vi.fn(), create: vi.fn(), remove: vi.fn() } }));
 vi.mock('./api/bookings', () => ({ bookingApi: { list: vi.fn() } }));
 const user = { id: 1, username: 'alice', email: 'alice@example.test', display_name: 'Alice', role: 'Candidate' };
@@ -150,4 +155,43 @@ it('integrates employer account controls, company/jobs and availability and refr
   fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
   expect(await screen.findByRole('heading', { name: '欢迎回来' })).toBeVisible();
   expect(authApi.logout).toHaveBeenCalledTimes(1);
+});
+
+it('refreshes employer slots and bookings after changing an applicant status', async () => {
+  const job = { id: 7, title: 'Developer', description: 'Build services', required_skills: ['Python'] };
+  const slot = {
+    id: 8, job_id: 7, job_title: job.title, start_at: '2099-01-02T01:00:00Z', end_at: '2099-01-02T01:30:00Z',
+    is_booked: false, is_available: true,
+  };
+  const applicant = { id: 9, display_name: 'Casey', status: 'Interviewing', skills: ['Python'], match_score: 100, booking: null };
+  const booking = {
+    id: 10, application_id: applicant.id, slot_id: slot.id, job_title: job.title, candidate_name: 'Casey',
+    start_at: slot.start_at, end_at: slot.end_at,
+  };
+  const updated = { ...applicant, status: 'Accepted', booking };
+
+  authApi.me.mockResolvedValue({ ...user, role: 'Employer' });
+  employerApi.listJobs.mockResolvedValue([job]);
+  employerApi.listApplicants.mockResolvedValueOnce([applicant]).mockResolvedValue([updated]);
+  employerApi.updateApplicationStatus.mockResolvedValue(updated);
+  availabilityApi.jobs.mockResolvedValue([job]);
+  availabilityApi.list.mockResolvedValueOnce([slot]).mockResolvedValue([{ ...slot, is_booked: true, is_available: false }]);
+  bookingApi.list.mockResolvedValueOnce([]).mockResolvedValue([booking]);
+
+  render(<App />);
+  const slots = await screen.findByRole('list', { name: '我的面试时段' });
+  expect(within(slots).getByText('可预约', { exact: true })).toBeVisible();
+  expect(within(slots).getByRole('button', { name: /删除时段/ })).toBeVisible();
+  expect(await screen.findByText('暂无预约记录。')).toBeVisible();
+
+  fireEvent.click(await screen.findByRole('button', { name: '申请人', exact: true }));
+  fireEvent.change(await screen.findByLabelText('Casey 的申请状态'), { target: { value: 'Accepted' } });
+  expect(await screen.findByText(/面试：/)).toBeVisible();
+  expect(employerApi.updateApplicationStatus).toHaveBeenCalledWith(applicant.id, 'Accepted');
+  await waitFor(() => {
+    const refreshedSlots = within(screen.getByRole('list', { name: '我的面试时段' }));
+    expect(refreshedSlots.getByText('已预约', { exact: true })).toBeVisible();
+    expect(refreshedSlots.queryByRole('button', { name: /删除时段/ })).not.toBeInTheDocument();
+  });
+  expect(await screen.findByRole('list', { name: '预约记录' })).toHaveTextContent('Casey');
 });

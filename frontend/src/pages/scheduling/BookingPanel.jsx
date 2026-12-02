@@ -3,7 +3,7 @@ import { bookingApi } from '../../api/bookings';
 import { useI18n } from '../../i18n/LanguageProvider';
 import { formatTime } from './time';
 
-export default function BookingPanel({ role, onLoggedOut }) {
+export default function BookingPanel({ role, onLoggedOut, revision = 0 }) {
   const { t } = useI18n();
   const candidate = role === 'Candidate';
   const [applications, setApplications] = useState([]);
@@ -38,7 +38,7 @@ export default function BookingPanel({ role, onLoggedOut }) {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [attempt, candidate, onLoggedOut]);
+  }, [attempt, candidate, onLoggedOut, revision]);
 
   useEffect(() => {
     const controller = new AbortController();

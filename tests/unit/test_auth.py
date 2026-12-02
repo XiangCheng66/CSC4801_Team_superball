@@ -43,6 +43,29 @@ def test_fp_auth_1_registration_and_session_lifecycle(client):
     assert post(client, "/api/auth/login/", {"username": "ALICE", "password": PASSWORD}).status_code == 200
 
 
+def test_registration_and_login_share_username_normalization(client):
+    username = "Ａｌｉｃｅ"
+    response = post(client, "/api/auth/register/", registration(username=username))
+    assert response.status_code == 201
+    account = response.json()["data"]
+    assert account["username"] == "Alice"
+    for spelling in (username, "alice"):
+        assert post(client, "/api/auth/logout/").status_code == 200
+        response = post(client, "/api/auth/login/", {"username": spelling, "password": PASSWORD})
+        assert response.status_code == 200
+        assert response.json()["data"]["id"] == account["id"]
+
+
+@pytest.mark.parametrize("username", ["\ufb00" * 100, "ab\u037a"])
+def test_registration_validates_normalized_username_before_saving(client, username):
+    response = post(client, "/api/auth/register/", registration(username=username))
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "username" in error["fields"]
+    assert not User.objects.exists()
+
+
 def test_session_and_private_api_responses_are_not_stored(client):
     csrf = client.get("/api/auth/csrf/")
     anonymous = client.get("/api/candidate/resume/")
@@ -86,7 +109,11 @@ def test_only_supported_roles_can_register(client, role):
     assert response.status_code == 201 and response.json()["data"]["role"] == role
 
 
-@pytest.mark.parametrize("changes", [{"username": "ALICE", "email": "other@example.test"}, {"username": "other", "email": "ALICE@EXAMPLE.TEST"}])
+@pytest.mark.parametrize("changes", [
+    {"username": "ALICE", "email": "other@example.test"},
+    {"username": "ＡＬＩＣＥ", "email": "other@example.test"},
+    {"username": "other", "email": "ALICE@EXAMPLE.TEST"},
+])
 def test_duplicate_account_is_rejected_case_insensitively(client, changes):
     assert post(client, "/api/auth/register/", registration()).status_code == 201
     response = post(client, "/api/auth/register/", registration(**changes))
