@@ -22,7 +22,7 @@
 
 `/api/candidate/profiles/<user_id>/` 与 `/api/candidate/resumes/<user_id>/` 是支持 GET/PUT 的显式所有者别名，共用同一 View。ID 是 User ID，不另造资料 ID。
 
-所有接口先检查登录与 Candidate 角色。本人资源返回 200；匿名 401；Employer 403；Candidate 访问其他已存在用户的 ID 返回 403，即使该用户尚无资料；不存在的用户 ID 返回 404。角色检查在对象查找之前。PUT 必须带当前 CSRF Cookie 对应的 `X-CSRFToken`；未知字段、缺少必填字段和非法类型为 `400 validation_error`，不会部分保存。
+所有接口先检查登录与 Candidate 角色。本人资源返回 `200`，匿名返回 `401`，Employer 返回 `403`。指定用户 ID 时，接口先与会话用户 ID 比对。所有非本人 ID 均返回 `403`。PUT 必须带当前 CSRF Cookie 对应的 `X-CSRFToken`。未知字段、缺少必填字段和非法类型为 `400 validation_error`，请求不会部分保存。
 
 PUT 资料示例：
 

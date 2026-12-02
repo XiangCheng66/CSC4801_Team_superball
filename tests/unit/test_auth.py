@@ -141,9 +141,12 @@ def test_fp_auth_3_authorization_and_missing_object(client):
     assert client.get(path).status_code == 401
     client.force_login(first)
     assert client.get(path).status_code == 200
-    forbidden = client.get(f"/api/auth/users/{second.pk}/")
+    with patch("common.permissions.get_object_or_404") as lookup:
+        forbidden = client.get(f"/api/auth/users/{second.pk}/")
+        lookup.assert_not_called()
     assert forbidden.status_code == 403 and forbidden.json()["error"]["code"] == "permission_denied"
-    missing = client.get("/api/auth/users/999999/")
+    client.force_login(second)
+    missing = client.get("/api/employer/company/")
     assert missing.status_code == 404 and missing.json()["error"]["code"] == "not_found"
 
 

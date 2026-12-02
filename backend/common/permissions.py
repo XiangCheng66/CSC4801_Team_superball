@@ -18,14 +18,16 @@ class IsEmployer(BasePermission):
 
 
 def get_owned_object(queryset, user, *, owner_field="owner_id", **lookup):
-    """Check authentication first, then distinguish a missing object from a wrong owner.
+    """Authorize an explicit owner ID before resolving the object.
 
     Views must check their required role before calling this helper. For future
     models pass their owning user-ID attribute, e.g. employer_id or candidate_id.
+    When the lookup only identifies a resource, verify ownership on the result.
     """
     if not user.is_authenticated:
         raise NotAuthenticated()
-    obj = get_object_or_404(queryset, **lookup)
-    if getattr(obj, owner_field) != user.pk:
-        raise PermissionDenied("You do not own this resource.")
-    return obj
+    if lookup.get(owner_field, user.pk) == user.pk:
+        obj = get_object_or_404(queryset, **lookup)
+        if getattr(obj, owner_field) == user.pk:
+            return obj
+    raise PermissionDenied("You do not own this resource.")
