@@ -49,17 +49,24 @@ def available_slots(user, application_id):
     return InterviewSlot.objects.available().filter(job__employer_id=application.job.employer_id).select_related('job', 'booking')
 
 
+def booking_targets(user, application_id, slot_id, *, lock=False):
+    applications = Application.objects.select_related('job')
+    slots = InterviewSlot.objects.select_related('job')
+    if lock:
+        applications = applications.select_for_update(of=('self',))
+        slots = slots.select_for_update(of=('self',))
+    application = get_owned_object(applications, user, owner_field='candidate_id', pk=application_id)
+    slot = get_object_or_404(slots, pk=slot_id) if lock or slot_id is not None else None
+    if slot is not None and application.job.employer_id != slot.job.employer_id:
+        raise PermissionDenied('The slot belongs to a different employer.')
+    return application, slot
+
+
 def create_booking(user, *, application_id, slot_id):
     require_candidate(user)
     try:
         with transaction.atomic():
-            application = get_owned_object(
-                Application.objects.select_related('job').select_for_update(of=('self',)),
-                user, owner_field='candidate_id', pk=application_id,
-            )
-            slot = get_object_or_404(InterviewSlot.objects.select_related('job').select_for_update(of=('self',)), pk=slot_id)
-            if application.job.employer_id != slot.job.employer_id:
-                raise PermissionDenied('The slot belongs to a different employer.')
+            application, slot = booking_targets(user, application_id, slot_id, lock=True)
             # Check after acquiring both locks; waiting requests see committed bookings.
             if Booking.objects.filter(slot=slot).exists():
                 raise BookingConflict()

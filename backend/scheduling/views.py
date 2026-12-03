@@ -1,9 +1,14 @@
+from contextlib import suppress
+
+from django.http import Http404
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.fields import identifiable_id
 from common.permissions import IsEmployer, get_owned_object
+from jobs.models import Job
 from .serializers import CreateSlotSerializer, SlotQuerySerializer, SlotSerializer
 from .services import create_slot, delete_slot, owned_jobs, owned_slots
 from .models import InterviewSlot
@@ -22,6 +27,11 @@ class SlotListView(APIView):
 
     def post(self, request):
         serializer = CreateSlotSerializer(data=request.data)
+        job_id = identifiable_id(serializer, "job_id")
+        if job_id is not None:
+            # A missing target still follows the normal validation and lookup path.
+            with suppress(Http404):
+                get_owned_object(Job.objects.only("employer_id"), request.user, owner_field="employer_id", pk=job_id)
         serializer.is_valid(raise_exception=True)
         slot = create_slot(request.user, **serializer.validated_data)
         return Response({"data": SlotSerializer(slot).data}, status=201)

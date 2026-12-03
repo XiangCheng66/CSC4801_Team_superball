@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from applications.employer_serializers import ApplicationStatusInput
 from applications.models import Application
 from common.permissions import IsEmployer, get_owned_object
-from jobs.models import Job
+from jobs.models import Job, required_skill_names_for
 from matching import calculate_match_score, rank_applicants
 
 
@@ -61,11 +61,11 @@ def applicant_row(application, match_score):
     }
 
 
-def applications_for(job):
-    return list(
-        Application.objects.filter(job=job).select_related(
-            "candidate__candidate_profile", "booking__slot",
-        )
+def application_details():
+    return Application.objects.select_related(
+        "candidate__candidate_profile", "booking__slot",
+    ).annotate(
+        job_skill_names=required_skill_names_for("job_id"),
     )
 
 
@@ -77,7 +77,9 @@ def ranked_rows(job):
     Ties break by case-insensitive display name and then candidate ID, as
     required by FP-EMP-3.
     """
-    applications = applications_for(job)
+    applications = list(application_details().filter(job=job))
+    if not applications:
+        return []
     payload = [
         {
             "candidate_id": application.candidate_id,
@@ -90,7 +92,7 @@ def ranked_rows(job):
     by_id = {application.pk: application for application in applications}
     return [
         applicant_row(by_id[row["application_id"]], row["match_score"])
-        for row in rank_applicants(job.required_skill_names, payload)
+        for row in rank_applicants(applications[0].job_skill_names, payload)
     ]
 
 
@@ -101,7 +103,7 @@ class JobApplicantsView(APIView):
 
     def get(self, request, job_id):
         job = get_owned_object(
-            Job.objects.prefetch_related("required_skills"),
+            Job.objects.only("employer_id"),
             request.user,
             owner_field="employer_id",
             pk=job_id,
@@ -119,24 +121,20 @@ class ApplicationStatusView(APIView):
     permission_classes = [IsAuthenticated, IsEmployer]
 
     def patch(self, request, application_id):
-        serializer = ApplicationStatusInput(data=request.data)
-        serializer.is_valid(raise_exception=True)
         application = get_object_or_404(
             Application.objects.select_related("job"),
             pk=application_id,
         )
         if application.job.employer_id != request.user.pk:
             raise PermissionDenied("You do not own this job.")
+        serializer = ApplicationStatusInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             application.status = serializer.validated_data["status"]
             application.save(update_fields=["status", "updated_at"])
             # A booking may commit while the status write waits for the application row.
-            updated = (
-                Application.objects.select_related("job", "candidate__candidate_profile", "booking__slot")
-                .prefetch_related("job__required_skills")
-                .get(pk=application_id)
-            )
+            updated = application_details().get(pk=application_id)
         score = calculate_match_score(
-            candidate_skills(updated.candidate), updated.job.required_skill_names,
+            candidate_skills(updated.candidate), updated.job_skill_names,
         )
         return Response({"data": applicant_row(updated, score)})

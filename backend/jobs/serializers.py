@@ -32,7 +32,7 @@ class SkillListField(serializers.ListField):
 
 
 class JobSerializer(serializers.ModelSerializer):
-    """Read model. Callers must ``prefetch_related("required_skills")``."""
+    """Read model for postings with their ordered skill names."""
 
     required_skills = serializers.SerializerMethodField()
 
@@ -42,7 +42,7 @@ class JobSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_required_skills(self, obj):
-        return [skill.name for skill in obj.required_skills.all()]
+        return obj.required_skill_names
 
 
 class JobWriteSerializer(StrictSerializer):
