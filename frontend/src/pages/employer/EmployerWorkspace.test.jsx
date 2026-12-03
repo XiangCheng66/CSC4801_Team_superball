@@ -119,6 +119,48 @@ it('leaves stored requirements out of a title-only job edit', async () => {
   expect(screen.getByText('技能：Power, Query、SQL')).toBeInTheDocument();
 });
 
+it('submits full Unicode job titles when creating or editing', async () => {
+  const title = '😀'.repeat(200);
+  const updatedTitle = '界' + '😀'.repeat(199);
+  employerApi.createJob.mockResolvedValue({ ...job, title, required_skills: [] });
+  employerApi.updateJob.mockResolvedValue({ ...job, title: updatedTitle, required_skills: [] });
+  renderWorkspace();
+
+  const createTitle = await screen.findByLabelText('岗位标题');
+  expect(createTitle).not.toHaveAttribute('maxlength');
+  fireEvent.change(createTitle, { target: { value: title } });
+  fireEvent.change(screen.getByLabelText('岗位描述'), { target: { value: 'Build services.' } });
+  fireEvent.click(screen.getByRole('button', { name: '发布岗位' }));
+  expect(await screen.findByText(title, { exact: true })).toBeVisible();
+  expect(employerApi.createJob).toHaveBeenCalledWith({
+    title, description: 'Build services.', required_skills: [],
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  const editTitle = screen.getByLabelText('编辑岗位标题');
+  expect(editTitle).not.toHaveAttribute('maxlength');
+  fireEvent.change(editTitle, { target: { value: updatedTitle } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(await screen.findByText(updatedTitle, { exact: true })).toBeVisible();
+  expect(employerApi.updateJob).toHaveBeenCalledWith(job.id, { title: updatedTitle });
+});
+
+it('keeps an over-limit title in the form and displays the server field error', async () => {
+  const title = '😀'.repeat(201);
+  const message = 'Ensure this field has no more than 200 characters.';
+  employerApi.createJob.mockRejectedValue(new ApiError('Check the submitted fields.', {
+    status: 400, fields: { title: [message] },
+  }));
+  renderWorkspace();
+
+  const input = await screen.findByLabelText('岗位标题');
+  fireEvent.change(input, { target: { value: title } });
+  fireEvent.change(screen.getByLabelText('岗位描述'), { target: { value: 'Build services.' } });
+  fireEvent.click(screen.getByRole('button', { name: '发布岗位' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(input).toHaveValue(title);
+});
+
 it('removes a job after the API confirms deletion', async () => {
   employerApi.listJobs.mockResolvedValue([job]);
   employerApi.deleteJob.mockResolvedValue({ deleted: true, id: 7 });

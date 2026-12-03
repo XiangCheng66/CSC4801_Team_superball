@@ -73,6 +73,20 @@ it('preserves the saved skill array when only the display name changes', async (
   expect(candidateApi.saveProfile).toHaveBeenCalledWith({ display_name: 'Updated Alice', skills });
 });
 
+it('submits the full Unicode display name at the API limit', async () => {
+  const name = '😀'.repeat(100);
+  candidateApi.saveProfile.mockResolvedValue({ user_id: 1, display_name: name, skills: ['python'] });
+  render(<App />);
+
+  const input = await screen.findByLabelText('显示名称');
+  expect(input).not.toHaveAttribute('maxlength');
+  fireEvent.change(input, { target: { value: name } });
+  fireEvent.click(screen.getByRole('button', { name: '保存资料', exact: true }));
+
+  await screen.findByText('资料已保存。');
+  expect(candidateApi.saveProfile).toHaveBeenCalledWith({ display_name: name, skills: ['python'] });
+});
+
 it('preserves raw resume whitespace, escapes its preview and saves independently of profile drafts', async () => {
   const raw = '  <script>alert(1)</script>\n中文经历  ';
   candidateApi.saveResume.mockResolvedValue({ user_id: 1, resume_text: raw });

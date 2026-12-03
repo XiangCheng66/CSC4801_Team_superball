@@ -50,7 +50,9 @@ it('submits the selected registration role and escapes user-controlled display n
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: '创建账号' }));
   fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'alice' } });
-  fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: '<script>alert(1)</script>' } });
+  const displayName = screen.getByLabelText('显示名称');
+  expect(displayName).not.toHaveAttribute('maxlength');
+  fireEvent.change(displayName, { target: { value: '<script>alert(1)</script>' } });
   fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'alice@example.test' } });
   fireEvent.change(screen.getByLabelText('身份'), { target: { value: 'Employer' } });
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'StrongPass!42' } });

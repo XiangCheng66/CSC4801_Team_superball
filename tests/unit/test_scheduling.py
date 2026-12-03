@@ -101,6 +101,24 @@ def test_missing_fields(client, domain, field):
     assert not InterviewSlot.objects.exists()
 
 
+@pytest.mark.parametrize('value', ['numeric-string', 'string-with-separator', 'float', 'boolean', 'out-of-range'])
+def test_slot_creation_requires_a_json_integer_job_id(client, domain, value):
+    job_id = domain[3].pk
+    bad_values = {
+        'numeric-string': str(job_id),
+        'string-with-separator': f'0_{job_id}',
+        'float': float(job_id),
+        'boolean': True,
+        'out-of-range': 2**63,
+    }
+    response = write(client, 'post', '/api/slots/', payload(domain, job_id=bad_values[value]))
+    assert response.status_code == 400
+    error = response.json()['error']
+    assert error['code'] == 'validation_error'
+    assert error['fields']['job_id']
+    assert not InterviewSlot.objects.exists()
+
+
 def test_non_object_body(client):
     assert write(client, 'post', '/api/slots/', []).status_code == 400
 

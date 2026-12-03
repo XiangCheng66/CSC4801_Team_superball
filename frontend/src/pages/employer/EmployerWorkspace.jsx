@@ -70,7 +70,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       setResult({ error: t('employer.deleteBlocked') });
       return;
     }
-    setResult({ error: failure.message });
+    setResult({ error: failure.message, fields: failure.fields });
   }
 
   async function saveCompany(event) {
@@ -268,7 +268,6 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
           {t('employer.jobTitle')}
           <input
             value={draft.title}
-            maxLength={200}
             required
             onChange={(event) => setDraft({ ...draft, title: event.target.value })}
           />
@@ -295,7 +294,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       </form>
 
       {jobResult.notice && <p className="notice" role="status">{jobResult.notice}</p>}
-      {jobResult.error && <p className="error" role="alert">{jobResult.error}</p>}
+      {jobResult.error && <p className="error" role="alert">{[jobResult.error].concat(jobResult.fields?.title ?? []).join(' ')}</p>}
 
       <h3>{t('employer.myJobs', { count: jobs.length })}</h3>
       {jobs.length === 0 ? (
@@ -309,7 +308,6 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                   <input
                     aria-label={t('employer.editTitle')}
                     value={editing.title}
-                    maxLength={200}
                     required
                     onChange={(event) => setEditing({ ...editing, title: event.target.value })}
                   />

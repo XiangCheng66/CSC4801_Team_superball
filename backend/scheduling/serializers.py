@@ -5,7 +5,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
-from common.fields import ChoiceField
+from common.fields import ChoiceField, PositiveIntegerIdField
 from .models import InterviewSlot
 
 
@@ -25,7 +25,7 @@ class ZonedDateTimeField(serializers.DateTimeField):
 
 
 class CreateSlotSerializer(StrictSerializer):
-    job_id = serializers.IntegerField(min_value=1)
+    job_id = PositiveIntegerIdField()
     start_at = ZonedDateTimeField()
     end_at = ZonedDateTimeField()
 

@@ -45,7 +45,7 @@ export default function AuthPage({ onAuthenticated }) {
       <form onSubmit={submit} key={mode}>
         <label>{t('auth.username')}<input name="username" autoComplete="username" minLength={3} maxLength={150} required disabled={busy} />{field('username')}</label>
         {mode === 'register' && <>
-          <label>{t('auth.displayName')}<input name="display_name" autoComplete="nickname" maxLength={100} disabled={busy} />{field('display_name')}</label>
+          <label>{t('auth.displayName')}<input name="display_name" autoComplete="nickname" disabled={busy} />{field('display_name')}</label>
           <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" maxLength={254} required disabled={busy} />{field('email')}</label>
           <label>{t('auth.role')}<select name="role" aria-label={t('auth.role')} defaultValue="Candidate" disabled={busy}><option value="Candidate">{t('auth.roleCandidate')}</option><option value="Employer">{t('auth.roleEmployer')}</option></select>{field('role')}</label>
         </>}
