@@ -64,10 +64,12 @@ input:focus, select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 
 .account-details div { display: flex; gap: 20px; justify-content: space-between; padding: 15px 0; border-bottom: 1px solid var(--color-border); font-size: 13px; }
 dt { color: var(--color-muted); flex-shrink: 0; } dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
 .actions { display: grid; gap: 10px; margin-top: 24px; }
-.employer-workspace .job-list { list-style: none; margin: 18px 0 0; padding: 0; }
+.employer-workspace .job-list { list-style: none; grid-template-columns: minmax(0, 1fr); margin: 18px 0 0; padding: 0; }
+.employer-workspace .job-list,
+.employer-workspace .notice { overflow-wrap: anywhere; }
 .employer-workspace .job-list > li { border-top: 1px solid var(--color-border); padding: 20px 0 0; margin-bottom: 20px; }
 .employer-workspace .job-list > li:first-child { border-top: none; padding-top: 0; }
-.row-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .row-actions .secondary { padding: 8px 16px; }
 .employer-workspace h3 { font-size: 16px; font-weight: 650; margin: 30px 0 0; }
 .employer-workspace h3:first-of-type { margin-top: 0; }

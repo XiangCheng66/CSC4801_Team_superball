@@ -45,6 +45,30 @@ test('employer workspace stays usable on a phone viewport', async ({ page }) => 
   await page.getByLabel('密码', { exact: true }).fill('LocalDemo!2026');
   await page.getByRole('button', { name: '登录账号', exact: true }).click();
   await expect(page.getByRole('heading', { name: '你好，Demo Employer 1' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  const longTitle = 'W'.repeat(200 - stamp.length) + stamp;
+  const row = page.locator('.employer-workspace .job-list > li').filter({
+    has: page.getByText(longTitle, { exact: true }),
+  });
+  const fitsViewport = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+  await page.getByLabel('岗位标题', { exact: true }).fill(longTitle);
+  await page.getByLabel('岗位描述', { exact: true }).fill('Mobile layout regression.');
+  await page.getByRole('button', { name: '发布岗位', exact: true }).click();
+  await expect(row).toBeVisible();
+  await expect.poll(fitsViewport).toBe(true);
+
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect.poll(fitsViewport).toBe(true);
+  for (const name of ['申请人', '编辑', '删除']) {
+    const button = row.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    const bounds = await button.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  }
   await page.screenshot({ path: 'test-results/employer-mobile.png', fullPage: true });
+  await row.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(row).toHaveCount(0);
 });
