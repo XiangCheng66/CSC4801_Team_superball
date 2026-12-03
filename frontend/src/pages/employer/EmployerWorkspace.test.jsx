@@ -99,9 +99,24 @@ it('edits an existing job and replaces its skills', async () => {
   await screen.findByText('已更新「Senior Backend Engineer」。');
   expect(employerApi.updateJob).toHaveBeenCalledWith(7, {
     title: 'Senior Backend Engineer',
-    description: 'Build services.',
     required_skills: ['Go'],
   });
+});
+
+it('leaves stored requirements out of a title-only job edit', async () => {
+  const posting = { ...job, required_skills: ['Power, Query', 'SQL'] };
+  employerApi.listJobs.mockResolvedValue([posting]);
+  employerApi.updateJob.mockResolvedValue({ ...posting, title: 'Senior Backend Engineer' });
+  renderWorkspace();
+
+  fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+  expect(screen.getByLabelText('编辑技能要求')).toHaveValue('Power, Query, SQL');
+  fireEvent.change(screen.getByLabelText('编辑岗位标题'), { target: { value: 'Senior Backend Engineer' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await screen.findByText('已更新「Senior Backend Engineer」。');
+  expect(employerApi.updateJob).toHaveBeenCalledWith(7, { title: 'Senior Backend Engineer' });
+  expect(screen.getByText('技能：Power, Query、SQL')).toBeInTheDocument();
 });
 
 it('removes a job after the API confirms deletion', async () => {

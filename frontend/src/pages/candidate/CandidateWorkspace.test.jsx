@@ -59,6 +59,20 @@ it('saves profile using server-normalized values, updates account identity and r
   expect(candidateApi.recommendations).toHaveBeenCalledTimes(2);
 });
 
+it('preserves the saved skill array when only the display name changes', async () => {
+  const skills = ['power, query', 'sql'];
+  candidateApi.profile.mockResolvedValue({ user_id: 1, display_name: 'Alice', skills });
+  candidateApi.saveProfile.mockResolvedValue({ user_id: 1, display_name: 'Updated Alice', skills });
+  render(<App />);
+
+  expect(await screen.findByLabelText('技术技能')).toHaveValue('power, query, sql');
+  fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: 'Updated Alice' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存资料', exact: true }));
+
+  await screen.findByText('资料已保存。');
+  expect(candidateApi.saveProfile).toHaveBeenCalledWith({ display_name: 'Updated Alice', skills });
+});
+
 it('preserves raw resume whitespace, escapes its preview and saves independently of profile drafts', async () => {
   const raw = '  <script>alert(1)</script>\n中文经历  ';
   candidateApi.saveResume.mockResolvedValue({ user_id: 1, resume_text: raw });

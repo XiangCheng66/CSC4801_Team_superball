@@ -361,35 +361,13 @@ def test_fp_emp_2_delete_posting_with_applications_returns_409(client, employer,
     assert Application.objects.filter(pk=application.pk).exists()
 
 
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("dependent", ["application", "slot"])
-@pytest.mark.parametrize("first", ["create", "delete"])
-def test_postgres_job_deletion_serializes_dependent_creation(employer, candidate, dependent, first):
+def run_overlapping_job_requests(first, second):
     if connection.vendor != "postgresql":
         pytest.skip("Requires PostgreSQL row locks and independent connections")
 
-    job = create_job(employer)
     job_table = connection.ops.quote_name(Job._meta.db_table)
     first_finished = Event()
     second_lock_requested = Event()
-
-    def delete_job():
-        api = APIClient()
-        api.force_authenticate(employer)
-        return api.delete(f"{JOBS}{job.pk}/")
-
-    def create_dependent():
-        api = APIClient()
-        if dependent == "application":
-            api.force_authenticate(candidate)
-            return api.post("/api/applications/", {"job_id": job.pk}, format="json")
-        api.force_authenticate(employer)
-        start = timezone.now() + timedelta(days=1)
-        return api.post("/api/slots/", {
-            "job_id": job.pk,
-            "start_at": start.isoformat(),
-            "end_at": (start + timedelta(minutes=30)).isoformat(),
-        }, format="json")
 
     def observe_job_lock(execute, sql, params, many, context):
         if job_table in sql and "FOR UPDATE" in sql:
@@ -414,16 +392,44 @@ def test_postgres_job_deletion_serializes_dependent_creation(employer, candidate
         finally:
             connections.close_all()
 
-    requests = {"create": create_dependent, "delete": delete_job}
-    second = "delete" if first == "create" else "create"
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {
-            first: pool.submit(run_first, requests[first]),
-            second: pool.submit(run_second, requests[second]),
-        }
-        created = futures["create"].result(timeout=20)
-        deleted = futures["delete"].result(timeout=20)
+        first_future = pool.submit(run_first, first)
+        second_future = pool.submit(run_second, second)
+        return first_future.result(timeout=20), second_future.result(timeout=20)
 
+
+def write_job_as(employer, job, method, **kwargs):
+    api = APIClient()
+    api.force_authenticate(employer)
+    return getattr(api, method)(f"{JOBS}{job.pk}/", format="json", **kwargs)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("dependent", ["application", "slot"])
+@pytest.mark.parametrize("first", ["create", "delete"])
+def test_postgres_job_deletion_serializes_dependent_creation(employer, candidate, dependent, first):
+    job = create_job(employer)
+
+    def delete_job():
+        return write_job_as(employer, job, "delete")
+
+    def create_dependent():
+        api = APIClient()
+        if dependent == "application":
+            api.force_authenticate(candidate)
+            return api.post("/api/applications/", {"job_id": job.pk}, format="json")
+        api.force_authenticate(employer)
+        start = timezone.now() + timedelta(days=1)
+        return api.post("/api/slots/", {
+            "job_id": job.pk,
+            "start_at": start.isoformat(),
+            "end_at": (start + timedelta(minutes=30)).isoformat(),
+        }, format="json")
+
+    if first == "create":
+        created, deleted = run_overlapping_job_requests(create_dependent, delete_job)
+    else:
+        deleted, created = run_overlapping_job_requests(delete_job, create_dependent)
     model = Application if dependent == "application" else InterviewSlot
     dependents = model.objects.filter(job_id=job.pk)
     if first == "create":
@@ -436,6 +442,44 @@ def test_postgres_job_deletion_serializes_dependent_creation(employer, candidate
         assert created.status_code == 404 and error_code(created) == "not_found"
         assert not Job.objects.filter(pk=job.pk).exists()
         assert not dependents.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["delete", "patch"])
+def test_postgres_job_patch_and_delete_are_serialized(employer, first):
+    job = create_job(employer)
+
+    def delete_job():
+        return write_job_as(employer, job, "delete")
+
+    def patch_job():
+        return write_job_as(employer, job, "patch", data={"title": "Edited title", "required_skills": ["SQL"]})
+
+    if first == "delete":
+        deleted, patched = run_overlapping_job_requests(delete_job, patch_job)
+        assert patched.status_code == 404 and error_code(patched) == "not_found"
+    else:
+        patched, deleted = run_overlapping_job_requests(patch_job, delete_job)
+        assert patched.status_code == 200
+        assert patched.json()["data"]["title"] == "Edited title"
+        assert patched.json()["data"]["required_skills"] == ["SQL"]
+    assert deleted.status_code == 200 and deleted.json()["data"]["deleted"] is True
+    assert not Job.objects.filter(pk=job.pk).exists()
+    assert not RequiredSkill.objects.filter(job_id=job.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_postgres_disjoint_job_patches_keep_both_edits(employer):
+    job = create_job(employer)
+
+    title, description = run_overlapping_job_requests(
+        lambda: write_job_as(employer, job, "patch", data={"title": "Edited title"}),
+        lambda: write_job_as(employer, job, "patch", data={"description": "Edited description."}),
+    )
+    assert title.status_code == description.status_code == 200
+    job.refresh_from_db()
+    assert job.title == "Edited title"
+    assert job.description == "Edited description."
 
 
 def test_fp_emp_2_delete_missing_posting_returns_404(client, employer):

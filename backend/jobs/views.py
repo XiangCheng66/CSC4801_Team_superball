@@ -76,19 +76,22 @@ class JobDetailView(APIView):
         return Response({"data": JobSerializer(self.get_job(request, job_id)).data})
 
     def patch(self, request, job_id):
-        job = self.get_job(request, job_id)
-        serializer = JobPartialWriteSerializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
         with transaction.atomic():
+            job = self.get_job(request, job_id, for_update=True)
+            serializer = JobPartialWriteSerializer(data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            update_fields = ["updated_at"]
             for field in ("title", "description"):
                 if field in data:
                     setattr(job, field, data[field])
+                    update_fields.append(field)
             if data:
-                job.save()
+                job.save(update_fields=update_fields)
             if "required_skills" in data:
                 replace_required_skills(job, data["required_skills"])
-        return Response({"data": JobSerializer(reload_job(job.pk)).data})
+            updated = JobSerializer(reload_job(job.pk)).data
+        return Response({"data": updated})
 
     def delete(self, request, job_id):
         try:
