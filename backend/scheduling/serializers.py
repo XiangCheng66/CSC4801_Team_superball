@@ -3,6 +3,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
+from common.fields import ChoiceField
 from .models import InterviewSlot
 
 
@@ -24,7 +25,7 @@ class CreateSlotSerializer(StrictSerializer):
 
 
 class SlotQuerySerializer(StrictSerializer):
-    available = serializers.ChoiceField(choices=["true", "false"], default="false")
+    available = ChoiceField(choices=["true", "false"], default="false")
 
 
 class SlotSerializer(serializers.ModelSerializer):

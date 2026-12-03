@@ -4,6 +4,8 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from common.fields import ChoiceField
+
 User = get_user_model()
 
 
@@ -37,7 +39,7 @@ class RegisterSerializer(StrictSerializer):
     username = UsernameField(min_length=3, max_length=150, validators=[UnicodeUsernameValidator()])
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
-    role = serializers.ChoiceField(choices=User.Role.choices)
+    role = ChoiceField(choices=User.Role.choices)
     display_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
     def validate(self, attrs):
