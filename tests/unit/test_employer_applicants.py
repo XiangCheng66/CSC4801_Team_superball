@@ -5,6 +5,7 @@ whitelist shown to an employer, ownership boundaries on both endpoints and the
 rule that an existing booking stays visible after the application leaves
 ``Interviewing``.
 """
+import json
 from datetime import datetime, time, timedelta, timezone as dt_timezone
 from zoneinfo import ZoneInfo
 
@@ -223,15 +224,21 @@ def test_fp_emp_3_status_change_returns_the_full_ranked_row(client, employer):
     assert data["skills"] == ["python"]
 
 
-@pytest.mark.parametrize("body", [{"status": "Hired"}, {"status": ""}, {}, {"status": "Pending", "id": 1}])
+@pytest.mark.parametrize("body", [
+    {"status": "Hired"}, {"status": ""}, {}, {"status": "Pending", "id": 1},
+    pytest.param({"status": "\ud800"}, id="unpaired-surrogate-status"),
+])
 def test_fp_emp_3_invalid_status_input_is_rejected(client, employer, body):
     job = make_job(employer)
     application = make_application(job, make_candidate("cand_bad", "Bad", []))
 
-    response = signed_in(client, employer).patch(status_url(application), body, format="json")
+    response = signed_in(client, employer).patch(
+        status_url(application), json.dumps(body), content_type="application/json"
+    )
 
     assert response.status_code == 400
     assert error_code(response) == "validation_error"
+    assert response.json()["error"]["fields"]
     application.refresh_from_db()
     assert application.status == "Pending"
 

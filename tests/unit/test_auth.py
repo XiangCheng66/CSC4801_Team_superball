@@ -1,3 +1,4 @@
+import json
 from io import StringIO
 from unittest.mock import patch
 
@@ -20,7 +21,7 @@ def client():
 def post(client, path, body=None):
     client.get("/api/auth/csrf/")
     token = client.cookies["csrftoken"].value
-    return client.post(path, body or {}, format="json", HTTP_X_CSRFTOKEN=token)
+    return client.post(path, json.dumps(body or {}), content_type="application/json", HTTP_X_CSRFTOKEN=token)
 
 
 def registration(**changes):
@@ -92,6 +93,7 @@ def test_optional_startup_seed_keeps_existing_demo_account_credentials():
 
 @pytest.mark.parametrize("changes", [
     {"username": "ab"}, {"email": "invalid"}, {"role": "Admin"},
+    pytest.param({"role": "\ud800"}, id="unpaired-surrogate-role"),
     {"password": "12345678"}, {"password": "short"}, {"is_staff": True},
     {"username": ""}, {"role": ""},
 ])

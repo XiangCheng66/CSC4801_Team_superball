@@ -28,8 +28,8 @@ Job 1 ── N Application N ── 1 User(Candidate)
 3. **技能用子表，不用 JSON 字段。**
    `RequiredSkill.name` 去掉首尾空白后保留原始大小写用于展示。岗位技能去重和评分共用 `strip().lower()`，数据库通过 `UNIQUE (job_id, normalized_name)` 对规范化后的 UTF-8 字节保证唯一性。岗位可以没有任何技能，此时 `required_skill_names == []`，按 `FP-MATCH-1` 得 100 分。
 
-4. **`Application.job` 使用 `on_delete=PROTECT`。**
-   删除有申请的岗位抛 `ProtectedError`，接口层映射为 `409` 且所有行不变（`FP-EMP-2`）。这是数据库层保证，不是"先查再删"的竞态写法。
+4. **岗位删除与申请、面试时段创建共用岗位行锁。**
+   删除在事务内锁定岗位，然后执行 `PROTECT` 检查。已有申请或时段时，`ProtectedError` 映射为 `409`，原记录保留。若删除先提交，随后创建申请或时段会收到 `404`（`FP-EMP-2`）。
 
 5. **四态用 `TextChoices` + `CHECK` 约束双保险。**
    `APPLICATION_STATUSES = ("Pending", "Interviewing", "Rejected", "Accepted")`，模块级常量供 serializer 复用；Django 的 `choices` 只做表单校验，`CHECK` 才挡直接写库。

@@ -63,9 +63,10 @@ class JobDetailView(APIView):
 
     permission_classes = [IsAuthenticated, IsEmployer]
 
-    def get_job(self, request, job_id):
+    def get_job(self, request, job_id, *, for_update=False):
+        jobs = Job.objects.select_for_update() if for_update else Job.objects.prefetch_related("required_skills")
         return get_owned_object(
-            Job.objects.prefetch_related("required_skills"),
+            jobs,
             request.user,
             owner_field="employer_id",
             pk=job_id,
@@ -90,9 +91,10 @@ class JobDetailView(APIView):
         return Response({"data": JobSerializer(reload_job(job.pk)).data})
 
     def delete(self, request, job_id):
-        job = self.get_job(request, job_id)
         try:
             with transaction.atomic():
+                # Application and slot creation take this same parent row lock.
+                job = self.get_job(request, job_id, for_update=True)
                 job.delete()
         except ProtectedError as exc:
             # FP-EMP-2: applications or interview slots still reference this
