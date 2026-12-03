@@ -30,6 +30,19 @@ it('books once, blocks repeated events and reloads the persisted booking', async
   expect(document.querySelector('script')).toBeNull();
   expect(screen.queryByRole('button', { name: /预约 2099/ })).not.toBeInTheDocument();
 });
+it('gives same-minute booking buttons distinct accessible names', async () => {
+  bookingApi.slots.mockResolvedValue(['05', '55'].map((seconds, index) => ({
+    ...slot, id: slot.id + index,
+    start_at: `2099-01-02T01:00:${seconds}Z`,
+    end_at: `2099-01-02T01:30:${seconds}Z`,
+  })));
+  render(<BookingPanel role="Candidate" onLoggedOut={vi.fn()} />);
+
+  for (const seconds of ['05', '55']) {
+    expect(await screen.findByRole('button', { name: `预约 2099/01/02 09:00:${seconds}` })).toBeVisible();
+  }
+});
+
 it('reloads availability after a 409 without auto retrying the write', async () => {
   bookingApi.create.mockRejectedValue(new ApiError('Slot already booked', { status: 409, code: 'slot_already_booked' }));
   render(<BookingPanel role="Candidate" onLoggedOut={vi.fn()} />);

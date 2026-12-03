@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import { availabilityApi } from '../../api/scheduling';
 import AvailabilityPanel from './AvailabilityPanel';
-import { slotTimes } from './time';
+import { formatTime, slotTimes } from './time';
 
 vi.mock('../../api/scheduling', () => ({ availabilityApi: { jobs: vi.fn(), list: vi.fn(), create: vi.fn(), remove: vi.fn() } }));
 const jobs = [{ id: 7, title: 'Developer' }];
@@ -28,6 +28,26 @@ it('creates a future half-hour slot using Beijing input and refreshes persisted 
   expect(availabilityApi.create).toHaveBeenCalledWith({ job_id: 7, start_at: '2099-01-02T01:00:00.000Z', end_at: '2099-01-02T01:30:00.000Z' });
   expect(await screen.findByText('可预约', { exact: true })).toBeInTheDocument();
   expect(input).toHaveValue('');
+});
+
+it('shows seconds for distinct slots in the same minute', async () => {
+  availabilityApi.list.mockResolvedValue(['05', '55'].map((seconds, index) => ({
+    ...future, id: future.id + index,
+    start_at: `2099-01-02T01:00:${seconds}Z`,
+    end_at: `2099-01-02T01:30:${seconds}Z`,
+  })));
+  render(<AvailabilityPanel onLoggedOut={vi.fn()} />);
+
+  const list = within(await screen.findByRole('list', { name: '我的面试时段' }));
+  for (const seconds of ['05', '55']) {
+    expect(list.getByText(`2099/01/02 09:00:${seconds}`, { exact: true })).toBeVisible();
+    expect(list.getByText(`2099/01/02 09:30:${seconds}`, { exact: true })).toBeVisible();
+  }
+});
+
+it('preserves the visible precision of stored fractional seconds', () => {
+  expect(formatTime('2099-01-02T01:00:05.000001Z')).toBe('2099/01/02 09:00:05.000001');
+  expect(formatTime('2099-01-02T01:00:05.000002Z')).toBe('2099/01/02 09:00:05.000002');
 });
 
 it('asks before deleting and removes only after the server succeeds', async () => {

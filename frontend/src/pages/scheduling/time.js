@@ -11,9 +11,18 @@ export function beijingInput(date = new Date()) {
   return new Date(date.getTime() + 8 * 60 * 60_000).toISOString().slice(0, 16);
 }
 
+const beijingFormat = {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+};
+const minuteFormat = new Intl.DateTimeFormat('zh-CN', beijingFormat);
+const secondFormat = new Intl.DateTimeFormat('zh-CN', { ...beijingFormat, second: '2-digit' });
+
 export function formatTime(value) {
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(new Date(value));
+  const date = new Date(value);
+  // Keep the original fraction because Date only preserves milliseconds.
+  const fraction = typeof value === 'string' ? value.match(/\.(\d*[1-9])0*(?=Z$|[+-]\d{2}:\d{2}$)/)?.[1] : undefined;
+  const formatter = date.getUTCSeconds() || fraction ? secondFormat : minuteFormat;
+  const time = formatter.format(date);
+  return fraction ? `${time}.${fraction}` : time;
 }
