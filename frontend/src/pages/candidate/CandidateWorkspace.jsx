@@ -16,7 +16,7 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [name, setName] = useState('');
-  const [skills, setSkills] = useState('');
+  const [skills, setSkills] = useState({ saved: [], text: '' });
   const [resume, setResume] = useState('');
   const [profileBusy, setProfileBusy] = useState(false);
   const [resumeBusy, setResumeBusy] = useState(false);
@@ -31,7 +31,7 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
       .then(([profile, savedResume]) => {
         if (controller.signal.aborted) return;
         setName(profile.display_name);
-        setSkills(profile.skills.join(', '));
+        setSkills({ saved: profile.skills, text: profile.skills.join(', ') });
         setResume(savedResume.resume_text);
       })
       .catch((failure) => {
@@ -50,10 +50,11 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
     setProfileResult({});
     try {
       const saved = await candidateApi.saveProfile({
-        display_name: name, skills: skills.split(/[,，\r\n]/),
+        display_name: name,
+        skills: skills.text === skills.saved.join(', ') ? skills.saved : skills.text.split(/[,，\r\n]/),
       });
       setName(saved.display_name);
-      setSkills(saved.skills.join(', '));
+      setSkills({ saved: saved.skills, text: saved.skills.join(', ') });
       onUserChanged((current) => ({ ...current, display_name: saved.display_name }));
       onSkillsSaved();
       setProfileResult({ notice: t('candidate.profileSaved') });
@@ -86,7 +87,7 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
       <p className="muted">{t('candidate.profileSubtitle')}</p>
       <form onSubmit={saveProfile}>
         <label>{t('candidate.displayName')}<input aria-label={t('candidate.displayName')} aria-describedby="candidate-name-error" value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} disabled={profileBusy} /><FieldError fields={profileResult.fields || {}} name="display_name" id="candidate-name-error" /></label>
-        <label>{t('candidate.skills')}<textarea aria-label={t('candidate.skills')} aria-describedby="candidate-skills-hint candidate-skills-error" value={skills} onChange={(event) => setSkills(event.target.value)} rows={3} placeholder={t('candidate.skillsPlaceholder')} disabled={profileBusy} /><FieldError fields={profileResult.fields || {}} name="skills" id="candidate-skills-error" /></label>
+        <label>{t('candidate.skills')}<textarea aria-label={t('candidate.skills')} aria-describedby="candidate-skills-hint candidate-skills-error" value={skills.text} onChange={(event) => setSkills({ ...skills, text: event.target.value })} rows={3} placeholder={t('candidate.skillsPlaceholder')} disabled={profileBusy} /><FieldError fields={profileResult.fields || {}} name="skills" id="candidate-skills-error" /></label>
         <p className="hint" id="candidate-skills-hint">{t('candidate.skillsHint')}</p>
         {profileResult.error && <p className="error" role="alert">{profileResult.error}<FieldError fields={profileResult.fields || {}} name="non_field_errors" /></p>}
         {profileResult.notice && <p className="notice" role="status">{profileResult.notice}</p>}

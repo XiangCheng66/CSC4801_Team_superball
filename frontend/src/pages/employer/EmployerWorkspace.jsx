@@ -120,11 +120,12 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     setJobBusy(true);
     setJobResult({});
     try {
-      const updated = await employerApi.updateJob(editing.id, {
-        title: editing.title,
-        description: editing.description,
-        required_skills: splitSkills(editing.skills),
-      });
+      const { original, title, description, skills } = editing;
+      const payload = {};
+      if (title !== original.title) payload.title = title;
+      if (description !== original.description) payload.description = description;
+      if (skills !== original.required_skills.join(', ')) payload.required_skills = splitSkills(skills);
+      const updated = await employerApi.updateJob(original.id, payload);
       setJobs((current) => current.map((job) => (job.id === updated.id ? updated : job)));
       setEditing(null);
       setJobResult({ notice: t('employer.updated', { title: updated.title }) });
@@ -146,7 +147,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     try {
       await employerApi.deleteJob(job.id);
       setJobs((current) => current.filter((row) => row.id !== job.id));
-      if (editing?.id === job.id) setEditing(null);
+      if (editing?.original.id === job.id) setEditing(null);
       if (applicantRequest.current?.jobId === job.id) closeApplicants();
       setJobResult({ notice: t('employer.deleted', { title: job.title }) });
       onSchedulingChanged?.();
@@ -303,7 +304,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
         <ul className="job-list">
           {jobs.map((job) => (
             <li key={job.id}>
-              {editing?.id === job.id ? (
+              {editing?.original.id === job.id ? (
                 <form onSubmit={saveJob}>
                   <input
                     aria-label={t('employer.editTitle')}
@@ -345,7 +346,9 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                     <button
                       className="secondary"
                       type="button"
-                      onClick={() => setEditing({ ...job, skills: job.required_skills.join(', ') })}
+                      onClick={() => setEditing({
+                        original: job, title: job.title, description: job.description, skills: job.required_skills.join(', '),
+                      })}
                     >
                       {t('employer.edit')}
                     </button>
