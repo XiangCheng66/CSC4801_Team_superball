@@ -15,6 +15,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from applications.models import Application
+from candidates.models import CandidateProfile
 from employers.models import CompanyProfile
 from jobs.models import Job, RequiredSkill
 from scheduling.models import InterviewSlot
@@ -480,6 +481,70 @@ def test_postgres_disjoint_job_patches_keep_both_edits(employer):
     job.refresh_from_db()
     assert job.title == "Edited title"
     assert job.description == "Edited description."
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("endpoint", ["recommendations", "jobs", "applicants"])
+def test_postgres_job_and_ranking_reads_use_one_snapshot(employer, candidate, endpoint):
+    if connection.vendor != "postgresql":
+        pytest.skip("Requires PostgreSQL statement snapshots and independent connections")
+
+    job = create_job(employer, title="Old title", skills=("old skill",))
+    CandidateProfile.objects.create(user=candidate, skills=["old skill"])
+    Application.objects.create(job=job, candidate=candidate)
+    paths = {
+        "recommendations": (candidate, "/api/candidate/recommendations/", CandidateProfile._meta.db_table),
+        "jobs": (employer, JOBS, Job._meta.db_table),
+        "applicants": (employer, f"{JOBS}{job.pk}/applicants/", RequiredSkill._meta.db_table),
+    }
+    reader, path, watched_table = paths[endpoint]
+    table_clause = f"FROM {connection.ops.quote_name(watched_table)}"
+    read_started = Event()
+    write_finished = Event()
+
+    def commit_edit():
+        try:
+            assert read_started.wait(timeout=10), "Read never reached the watched statement"
+            with transaction.atomic():
+                response = write_job_as(employer, job, "patch", data={
+                    "title": "New title", "required_skills": ["new skill"],
+                })
+                assert response.status_code == 200
+                api = APIClient()
+                api.force_authenticate(candidate)
+                response = api.put("/api/candidate/profile/", {
+                    "display_name": "Snapshot Candidate", "skills": ["new skill"],
+                }, format="json")
+                assert response.status_code == 200
+        finally:
+            write_finished.set()
+            connections.close_all()
+
+    def after_first_statement(execute, sql, params, many, context):
+        result = execute(sql, params, many, context)
+        if sql.startswith("SELECT") and table_clause in sql and not read_started.is_set():
+            read_started.set()
+            assert write_finished.wait(timeout=10), "Concurrent edit did not finish"
+        return result
+
+    api = APIClient()
+    api.force_authenticate(reader)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        writer = pool.submit(commit_edit)
+        with connection.execute_wrapper(after_first_statement):
+            in_flight = api.get(path)
+        writer.result(timeout=20)
+    fresh = api.get(path)
+    assert in_flight.status_code == fresh.status_code == 200
+    before, after = (response.json()["data"][0] for response in (in_flight, fresh))
+    if endpoint == "applicants":
+        assert before["skills"] == ["old skill"]
+        assert after["skills"] == ["new skill"]
+    else:
+        assert (before["title"], before["required_skills"]) == ("Old title", ["old skill"])
+        assert (after["title"], after["required_skills"]) == ("New title", ["new skill"])
+    if endpoint != "jobs":
+        assert before["match_score"] == after["match_score"] == 100
 
 
 def test_fp_emp_2_delete_missing_posting_returns_404(client, employer):

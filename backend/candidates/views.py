@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Subquery
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -70,8 +71,11 @@ class ResumeView(CandidateView):
 
 class RecommendationsView(CandidateView):
     def get(self, request):
-        profile = CandidateProfile.objects.filter(user=request.user).only("skills").first()
-        jobs = Job.objects.select_related("employer__company_profile").prefetch_related("required_skills")
+        profile_skills = CandidateProfile.objects.filter(user=request.user).values("skills")
+        jobs = list(Job.objects.with_skill_names().select_related("employer__company_profile").annotate(
+            candidate_skills=Subquery(profile_skills),
+        ))
+        candidate_skills = (jobs[0].candidate_skills or []) if jobs else []
         rows = []
         for job in jobs:
             company = getattr(job.employer, "company_profile", None)
@@ -80,4 +84,4 @@ class RecommendationsView(CandidateView):
                 "company": company.company_name if company else (job.employer.display_name or job.employer.username),
                 "required_skills": job.required_skill_names,
             })
-        return Response({"data": rank_jobs(profile.skills if profile else [], rows)})
+        return Response({"data": rank_jobs(candidate_skills, rows)})

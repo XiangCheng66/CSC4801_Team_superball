@@ -22,7 +22,7 @@ def replace_required_skills(job, names):
 
 
 def reload_job(job_id):
-    return Job.objects.prefetch_related("required_skills").get(pk=job_id)
+    return Job.objects.with_skill_names().get(pk=job_id)
 
 
 class JobListCreateView(APIView):
@@ -36,7 +36,7 @@ class JobListCreateView(APIView):
     permission_classes = [IsAuthenticated, IsEmployer]
 
     def get(self, request):
-        jobs = Job.objects.filter(employer=request.user).prefetch_related("required_skills")
+        jobs = Job.objects.with_skill_names().filter(employer=request.user)
         return Response({"data": [JobSerializer(job).data for job in jobs]})
 
     def post(self, request):
@@ -50,7 +50,8 @@ class JobListCreateView(APIView):
                 description=data["description"],
             )
             replace_required_skills(job, data.get("required_skills", []))
-        return Response({"data": JobSerializer(reload_job(job.pk)).data}, status=201)
+            created = JobSerializer(reload_job(job.pk)).data
+        return Response({"data": created}, status=201)
 
 
 class JobDetailView(APIView):
@@ -64,7 +65,7 @@ class JobDetailView(APIView):
     permission_classes = [IsAuthenticated, IsEmployer]
 
     def get_job(self, request, job_id, *, for_update=False):
-        jobs = Job.objects.select_for_update() if for_update else Job.objects.prefetch_related("required_skills")
+        jobs = Job.objects.select_for_update() if for_update else Job.objects.with_skill_names()
         return get_owned_object(
             jobs,
             request.user,

@@ -6,6 +6,11 @@ from common.constraints import not_blank
 from matching.services import normalize_skill
 
 
+class JobQuerySet(models.QuerySet):
+    def with_skill_names(self):
+        return self.annotate(snapshot_skill_names=required_skill_names_for("pk"))
+
+
 class Job(models.Model):
     """A job posting owned by exactly one Employer account.
 
@@ -30,6 +35,8 @@ class Job(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = JobQuerySet.as_manager()
+
     class Meta:
         ordering = ["id"]
         constraints = [
@@ -51,11 +58,9 @@ class Job(models.Model):
 
     @property
     def required_skill_names(self) -> list[str]:
-        """Required skills as plain strings for ``matching.rank_jobs``.
-
-        Callers listing many jobs must ``prefetch_related("required_skills")``
-        to avoid one query per posting.
-        """
+        """Read the annotated names when the caller needs one SQL snapshot."""
+        if hasattr(self, "snapshot_skill_names"):
+            return self.snapshot_skill_names
         return [skill.name for skill in self.required_skills.all()]
 
 
@@ -105,3 +110,20 @@ class RequiredSkill(models.Model):
         if update_fields is not None and "name" in update_fields:
             update_fields = {*update_fields, "normalized_name"}
         super().save(force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields)
+
+
+class SkillNamesSubquery(models.Subquery):
+    """Collect ordered skill names in the statement that reads their parent."""
+
+    output_field = models.JSONField()
+
+    def as_postgresql(self, compiler, connection):
+        return self.as_sql(compiler, connection, template="TO_JSONB(ARRAY(%(subquery)s))")
+
+    def as_sqlite(self, compiler, connection):
+        return self.as_sql(compiler, connection, template="(SELECT JSON_GROUP_ARRAY(name) FROM (%(subquery)s))")
+
+
+def required_skill_names_for(job_id_field):
+    names = RequiredSkill.objects.filter(job_id=models.OuterRef(job_id_field)).order_by("id").values("name")
+    return SkillNamesSubquery(names)
