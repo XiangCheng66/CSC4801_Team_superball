@@ -112,6 +112,25 @@ def test_mixed_offsets_and_midnight(client, domain):
     assert response.json()['data']['start_at'] == '2030-01-03T04:45:00Z'
 
 
+@pytest.mark.parametrize('offset', ['+00:99', '+16:60', '-03:60', '+0060', '+24:00'])
+def test_slot_rejects_out_of_range_utc_offsets(client, domain, offset):
+    response = write(client, 'post', '/api/slots/', payload(domain,
+        start_at=f'2030-01-02T09:00:00{offset}', end_at=f'2030-01-02T09:30:00{offset}'))
+    assert response.status_code == 400
+    error = response.json()['error']
+    assert error['code'] == 'validation_error'
+    assert set(error['fields']) == {'start_at', 'end_at'}
+    assert not InterviewSlot.objects.exists()
+
+
+@pytest.mark.parametrize('offset', ['+08', '+0800', '+08:00'])
+def test_slot_keeps_supported_explicit_offset_forms(client, domain, offset):
+    response = write(client, 'post', '/api/slots/', payload(domain,
+        start_at=f'2030-01-02T09:00:00{offset}', end_at=f'2030-01-02T09:30:00{offset}'))
+    assert response.status_code == 201
+    assert response.json()['data']['start_at'] == '2030-01-02T01:00:00Z'
+
+
 @pytest.mark.parametrize('role, status', [('anonymous', 401), ('candidate', 403)])
 def test_roles_on_every_endpoint(domain, role, status):
     api = APIClient(enforce_csrf_checks=True)

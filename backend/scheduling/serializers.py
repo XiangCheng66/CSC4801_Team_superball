@@ -1,3 +1,5 @@
+import re
+
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
@@ -7,15 +9,19 @@ from common.fields import ChoiceField
 from .models import InterviewSlot
 
 
+UTC_OFFSET_SUFFIX = re.compile(r"(?:Z|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9])?)\Z")
+
+
 class ZonedDateTimeField(serializers.DateTimeField):
     def to_internal_value(self, data):
+        # Some ISO datetime parsers normalize out-of-range offsets.
         try:
-            parsed = parse_datetime(data) if isinstance(data, str) else None
+            parsed = parse_datetime(data) if isinstance(data, str) and UTC_OFFSET_SUFFIX.search(data) else None
         except (ValueError, OverflowError):
             parsed = None
         if parsed is None or timezone.is_naive(parsed):
             raise serializers.ValidationError("Use an ISO 8601 timestamp with Z or an explicit UTC offset.")
-        return super().to_internal_value(data)
+        return self.enforce_timezone(parsed)
 
 
 class CreateSlotSerializer(StrictSerializer):
