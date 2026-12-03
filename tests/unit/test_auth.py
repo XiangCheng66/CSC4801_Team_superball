@@ -57,6 +57,29 @@ def test_registration_and_login_share_username_normalization(client):
         assert response.json()["data"]["id"] == account["id"]
 
 
+@pytest.mark.parametrize("username, normalized, fields", [
+    pytest.param("u" * 100, "u" * 100, {}, id="at-display-limit"),
+    pytest.param("u" * 101, "u" * 101, {}, id="omitted-display-name"),
+    pytest.param("u" * 150, "u" * 150, {"display_name": ""}, id="empty-display-name"),
+    pytest.param("\ufb00" * 60, "f" * 120, {"display_name": "  "}, id="normalized-username-and-blank-name"),
+])
+def test_registration_bounds_the_default_display_name(client, username, normalized, fields):
+    response = post(client, "/api/auth/register/", registration(username=username, **fields))
+    assert response.status_code == 201
+    account = response.json()["data"]
+    user = User.objects.get(pk=account["id"])
+    assert account["username"] == user.username == normalized
+    assert account["display_name"] == user.display_name == normalized[:100]
+    assert post(client, "/api/auth/logout/").status_code == 200
+    assert post(client, "/api/auth/login/", {"username": username, "password": PASSWORD}).status_code == 200
+
+
+def test_registration_preserves_an_explicit_display_name_for_a_long_username(client):
+    response = post(client, "/api/auth/register/", registration(username="u" * 150, display_name="Custom name"))
+    assert response.status_code == 201
+    assert response.json()["data"]["display_name"] == "Custom name"
+
+
 @pytest.mark.parametrize("username", ["\ufb00" * 100, "ab\u037a"])
 def test_registration_validates_normalized_username_before_saving(client, username):
     response = post(client, "/api/auth/register/", registration(username=username))
@@ -93,6 +116,7 @@ def test_optional_startup_seed_keeps_existing_demo_account_credentials():
 
 @pytest.mark.parametrize("changes", [
     {"username": "ab"}, {"email": "invalid"}, {"role": "Admin"},
+    pytest.param({"display_name": "x" * 101}, id="explicit-display-name-over-limit"),
     pytest.param({"role": "\ud800"}, id="unpaired-surrogate-role"),
     {"password": "12345678"}, {"password": "short"}, {"is_staff": True},
     {"username": ""}, {"role": ""},
