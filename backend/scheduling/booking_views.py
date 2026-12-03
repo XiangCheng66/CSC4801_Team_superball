@@ -7,26 +7,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.serializers import StrictSerializer
-from common.fields import identifiable_id
+from common.fields import PositiveIntegerIdField, identifiable_id
 from common.permissions import IsCandidate
 from .booking_services import available_slots, booking_queryset, booking_targets, create_booking, eligible_applications, visible_booking, visible_bookings
 from .models import Booking
 from .serializers import SlotSerializer
 
 
-class IdField(serializers.IntegerField):
-    def __init__(self, **kwargs):
-        super().__init__(min_value=1, max_value=2**63-1, **kwargs)
-
-    def to_internal_value(self, data):
-        if type(data) is not int:
-            raise serializers.ValidationError('Use a positive JSON integer.')
-        return super().to_internal_value(data)
-
-
 class BookingInput(StrictSerializer):
-    application_id = IdField()
-    slot_id = IdField()
+    application_id = PositiveIntegerIdField()
+    slot_id = PositiveIntegerIdField()
 
 
 class EmptyQuery(StrictSerializer):

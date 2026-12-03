@@ -9,6 +9,18 @@ class ChoiceField(serializers.ChoiceField):
     default_error_messages = {"invalid_choice": "Select one of the allowed values."}
 
 
+class PositiveIntegerIdField(serializers.IntegerField):
+    default_error_messages = {"invalid": "Use a positive JSON integer."}
+
+    def __init__(self, **kwargs):
+        super().__init__(min_value=1, max_value=2**63 - 1, **kwargs)
+
+    def to_internal_value(self, data):
+        if type(data) is not int:
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
 def identifiable_id(serializer, name):
     """Validate a required ID on its own for an early ownership check."""
     data = serializer.initial_data
