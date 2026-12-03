@@ -243,15 +243,16 @@ def test_fp_emp_3_invalid_status_input_is_rejected(client, employer, body):
     assert application.status == "Pending"
 
 
-def test_fp_emp_3_other_employer_cannot_change_status(client, employer, other_employer):
+@pytest.mark.parametrize("body", [{"status": "Accepted"}, {}])
+def test_fp_emp_3_other_employer_cannot_change_status(client, employer, other_employer, body):
     job = make_job(employer)
     application = make_application(job, make_candidate("cand_guard", "Guard", []))
 
     response = signed_in(client, other_employer).patch(
-        status_url(application), {"status": "Accepted"}, format="json"
+        status_url(application), body, format="json"
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 403 and error_code(response) == "permission_denied"
     application.refresh_from_db()
     assert application.status == "Pending"
 

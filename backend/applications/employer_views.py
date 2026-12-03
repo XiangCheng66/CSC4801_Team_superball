@@ -119,14 +119,14 @@ class ApplicationStatusView(APIView):
     permission_classes = [IsAuthenticated, IsEmployer]
 
     def patch(self, request, application_id):
-        serializer = ApplicationStatusInput(data=request.data)
-        serializer.is_valid(raise_exception=True)
         application = get_object_or_404(
             Application.objects.select_related("job"),
             pk=application_id,
         )
         if application.job.employer_id != request.user.pk:
             raise PermissionDenied("You do not own this job.")
+        serializer = ApplicationStatusInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             application.status = serializer.validated_data["status"]
             application.save(update_fields=["status", "updated_at"])

@@ -47,6 +47,17 @@ def body(case, **kwargs):
     return {'application_id': case['apps'][0].pk, 'slot_id': case['slots'][0].pk, **kwargs}
 
 
+def test_booking_checks_known_owners_before_other_field_errors(case):
+    api = client(case['candidate'])
+    foreign_application = {'application_id': case['apps'][1].pk}
+    foreign_slot = body(case, slot_id=case['slots'][2].pk, unexpected=True)
+    for request_body in (foreign_application, foreign_slot):
+        response = post(api, request_body)
+        assert response.status_code == 403
+        assert response.json()['error']['code'] == 'permission_denied'
+    assert not Booking.objects.exists()
+
+
 def test_fp_sched_2_eligible_booking(case):
     api = client(case['candidate'])
     assert api.get('/api/booking-applications/').json()['data'] == [{'id': case['apps'][0].pk, 'job_id': case['apps'][0].job_id, 'job_title': 'Application job'}]

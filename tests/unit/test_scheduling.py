@@ -125,6 +125,13 @@ def test_roles_on_every_endpoint(domain, role, status):
     assert InterviewSlot.objects.count() == 1
 
 
+def test_slot_creation_checks_known_owner_before_time_validation(client, domain):
+    response = write(client, 'post', '/api/slots/', {'job_id': domain[4].pk})
+    assert response.status_code == 403
+    assert response.json()['error']['code'] == 'permission_denied'
+    assert not InterviewSlot.objects.exists()
+
+
 def test_foreign_and_missing_objects(client, domain):
     foreign = make_slot(domain, job=domain[4])
     assert write(client, 'post', '/api/slots/', payload(domain, job_id=domain[4].pk)).status_code == 403

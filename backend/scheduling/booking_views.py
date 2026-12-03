@@ -1,11 +1,15 @@
+from contextlib import suppress
+
+from django.http import Http404
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.serializers import StrictSerializer
+from common.fields import identifiable_id
 from common.permissions import IsCandidate
-from .booking_services import available_slots, booking_queryset, create_booking, eligible_applications, visible_booking, visible_bookings
+from .booking_services import available_slots, booking_queryset, booking_targets, create_booking, eligible_applications, visible_booking, visible_bookings
 from .models import Booking
 from .serializers import SlotSerializer
 
@@ -81,6 +85,10 @@ class BookingListView(APIView):
 
     def post(self, request):
         serializer = BookingInput(data=request.data)
+        application_id = identifiable_id(serializer, 'application_id')
+        if application_id is not None:
+            with suppress(Http404):
+                booking_targets(request.user, application_id, identifiable_id(serializer, 'slot_id'))
         serializer.is_valid(raise_exception=True)
         booking = create_booking(request.user, **serializer.validated_data)
         return Response({'data': BookingSerializer(booking_queryset().get(pk=booking.pk)).data}, status=201)
