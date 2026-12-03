@@ -29,11 +29,9 @@ class RegisterView(APIView):
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = dict(serializer.validated_data)
-        data["display_name"] = data.get("display_name") or data["username"]
         try:
             with transaction.atomic():
-                user = User.objects.create_user(**data)
+                user = User.objects.create_user(**serializer.validated_data)
         except IntegrityError as exc:
             raise AccountConflict() from exc
         login(request, user)

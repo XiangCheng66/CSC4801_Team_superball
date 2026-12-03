@@ -44,6 +44,9 @@ class RegisterSerializer(StrictSerializer):
 
     def validate(self, attrs):
         attrs["email"] = attrs["email"].lower()
+        if not attrs.get("display_name"):
+            max_length = self.fields["display_name"].max_length
+            attrs["display_name"] = attrs["username"][:max_length]
         user = User(username=attrs["username"], email=attrs["email"])
         try:
             validate_password(attrs["password"], user=user)
