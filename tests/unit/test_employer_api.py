@@ -4,13 +4,20 @@ Covers FP-EMP-1 and FP-EMP-2 end to end through the real URL configuration:
 role checks, ownership checks, validation, whitespace handling, skill
 normalisation and the 409 conflict when a posting still has dependents.
 """
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Event
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection, connections, transaction
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from applications.models import Application
 from employers.models import CompanyProfile
 from jobs.models import Job, RequiredSkill
+from scheduling.models import InterviewSlot
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -352,6 +359,83 @@ def test_fp_emp_2_delete_posting_with_applications_returns_409(client, employer,
     assert error_code(response) == "job_has_dependents"
     assert Job.objects.filter(pk=job.pk).exists()
     assert Application.objects.filter(pk=application.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("dependent", ["application", "slot"])
+@pytest.mark.parametrize("first", ["create", "delete"])
+def test_postgres_job_deletion_serializes_dependent_creation(employer, candidate, dependent, first):
+    if connection.vendor != "postgresql":
+        pytest.skip("Requires PostgreSQL row locks and independent connections")
+
+    job = create_job(employer)
+    job_table = connection.ops.quote_name(Job._meta.db_table)
+    first_finished = Event()
+    second_lock_requested = Event()
+
+    def delete_job():
+        api = APIClient()
+        api.force_authenticate(employer)
+        return api.delete(f"{JOBS}{job.pk}/")
+
+    def create_dependent():
+        api = APIClient()
+        if dependent == "application":
+            api.force_authenticate(candidate)
+            return api.post("/api/applications/", {"job_id": job.pk}, format="json")
+        api.force_authenticate(employer)
+        start = timezone.now() + timedelta(days=1)
+        return api.post("/api/slots/", {
+            "job_id": job.pk,
+            "start_at": start.isoformat(),
+            "end_at": (start + timedelta(minutes=30)).isoformat(),
+        }, format="json")
+
+    def observe_job_lock(execute, sql, params, many, context):
+        if job_table in sql and "FOR UPDATE" in sql:
+            second_lock_requested.set()
+        return execute(sql, params, many, context)
+
+    def run_first(request):
+        try:
+            with transaction.atomic():
+                response = request()
+                first_finished.set()
+                assert second_lock_requested.wait(timeout=10), "Second request never reached the job row lock"
+            return response
+        finally:
+            connections.close_all()
+
+    def run_second(request):
+        try:
+            assert first_finished.wait(timeout=10), "First request never reached its commit boundary"
+            with connection.execute_wrapper(observe_job_lock):
+                return request()
+        finally:
+            connections.close_all()
+
+    requests = {"create": create_dependent, "delete": delete_job}
+    second = "delete" if first == "create" else "create"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = {
+            first: pool.submit(run_first, requests[first]),
+            second: pool.submit(run_second, requests[second]),
+        }
+        created = futures["create"].result(timeout=20)
+        deleted = futures["delete"].result(timeout=20)
+
+    model = Application if dependent == "application" else InterviewSlot
+    dependents = model.objects.filter(job_id=job.pk)
+    if first == "create":
+        assert created.status_code == 201
+        assert deleted.status_code == 409 and error_code(deleted) == "job_has_dependents"
+        assert list(dependents.values_list("pk", flat=True)) == [created.json()["data"]["id"]]
+        assert Job.objects.get(pk=job.pk).required_skill_names == ["Python"]
+    else:
+        assert deleted.status_code == 200
+        assert created.status_code == 404 and error_code(created) == "not_found"
+        assert not Job.objects.filter(pk=job.pk).exists()
+        assert not dependents.exists()
 
 
 def test_fp_emp_2_delete_missing_posting_returns_404(client, employer):
