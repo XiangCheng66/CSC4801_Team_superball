@@ -54,7 +54,7 @@ Windows PowerShell equivalent
 cmd.exe /d /c "set TEST_DATABASE_ENGINE=postgresql&& .venv\Scripts\python.exe -m pytest tests/unit -q -ra && npm.cmd --prefix frontend test"
 ```
 
-The backend uses an isolated test database. The default SQLite database supports the remaining tests. The two concurrent booking cases require PostgreSQL.
+The backend uses an isolated test database. Default SQLite runs a quick subset and skips PostgreSQL-specific tests for row locks and consistent read snapshots. Use PostgreSQL to run the complete backend suite.
 
 ## Requirement-to-test mapping
 

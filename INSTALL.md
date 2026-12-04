@@ -63,13 +63,13 @@ The equivalent development command is `python manage.py seed_demo`. See the [REA
 
 ## Run unit tests
 
-The Docker build runs the frontend unit tests. After startup, run the complete PostgreSQL backend suite, including both concurrent booking cases.
+The Docker build runs the frontend unit tests. After startup, run the complete PostgreSQL backend suite, including booking and job row-lock tests and consistent read-snapshot tests.
 
 ```sh
 docker compose exec -T -e TEST_DATABASE_ENGINE=postgresql app python -m pytest tests/unit -q -ra -o cache_dir=/tmp/pytest-cache
 ```
 
-pytest-django creates a separate `test_<POSTGRES_DB>` database and cleans it up afterward. With local dependencies installed, the single command in the README runs both suites non-interactively. For a quick backend check, run `python -m pytest tests/unit -q -ra` with the default SQLite configuration, which skips the two PostgreSQL concurrency cases.
+pytest-django creates a separate `test_<POSTGRES_DB>` database and cleans it up afterward. With local dependencies installed, the single command in the README runs both suites non-interactively. For a quick backend check, run `python -m pytest tests/unit -q -ra` with the default SQLite configuration. It skips PostgreSQL-specific cases, and `-ra` lists the reasons for skips.
 
 CI uses Python 3.12, PostgreSQL 17, and Node.js 22 for dependency, Django configuration, migration, unit test, and frontend build checks. [CI](.github/workflows/ci.yml)
 

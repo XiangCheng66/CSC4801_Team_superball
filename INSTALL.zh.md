@@ -63,13 +63,13 @@ docker compose exec -T app python manage.py seed_demo
 
 ## 运行单元测试
 
-Docker 构建已经运行前端单元测试。启动后在容器内运行完整 PostgreSQL 后端套件，包括两个真实并发预约用例。
+Docker 构建已经运行前端单元测试。启动后在容器内运行完整 PostgreSQL 后端套件，包括预约和岗位行锁测试以及一致读取快照测试。
 
 ```sh
 docker compose exec -T -e TEST_DATABASE_ENGINE=postgresql app python -m pytest tests/unit -q -ra -o cache_dir=/tmp/pytest-cache
 ```
 
-pytest-django 创建独立 `test_<POSTGRES_DB>` 库并在完成后清理。本机开发安装完成后可用 README 的单条命令非交互运行前后端套件。默认 SQLite 可用 `python -m pytest tests/unit -q -ra` 快速运行其余后端测试。
+pytest-django 创建独立 `test_<POSTGRES_DB>` 库并在完成后清理。本机开发安装完成后可用 README 的单条命令非交互运行前后端套件。默认 SQLite 可用 `python -m pytest tests/unit -q -ra` 快速检查，会跳过 PostgreSQL 专用用例。`-ra` 会列出跳过原因。
 
 CI 使用 Python 3.12、PostgreSQL 17 和 Node.js 22，执行依赖、Django 配置、迁移遗漏、单元测试和前端构建检查。 [CI](.github/workflows/ci.yml)
 
