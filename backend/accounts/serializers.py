@@ -21,7 +21,8 @@ class StrictSerializer(serializers.Serializer):
         if isinstance(data, dict):
             unknown = set(data) - set(self.fields)
             if unknown:
-                raise serializers.ValidationError({"non_field_errors": ["Unknown fields: " + ", ".join(sorted(unknown))]})
+                names = ", ".join(sorted(unknown)).encode("utf-8", "backslashreplace").decode("utf-8")
+                raise serializers.ValidationError({"non_field_errors": [f"Unknown fields: {names}"]})
         return super().to_internal_value(data)
 
 
@@ -35,15 +36,22 @@ class UsernameField(serializers.CharField):
         return normalized
 
 
+class RegistrationEmailField(serializers.EmailField):
+    def run_validation(self, data=serializers.empty):
+        email = super().run_validation(data).lower()
+        if len(email) > self.max_length:
+            self.fail("max_length", max_length=self.max_length)
+        return email
+
+
 class RegisterSerializer(StrictSerializer):
     username = UsernameField(min_length=3, max_length=150, validators=[UnicodeUsernameValidator()])
-    email = serializers.EmailField(max_length=254)
+    email = RegistrationEmailField(max_length=User._meta.get_field("email").max_length)
     password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
     role = ChoiceField(choices=User.Role.choices)
     display_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
     def validate(self, attrs):
-        attrs["email"] = attrs["email"].lower()
         if not attrs.get("display_name"):
             max_length = self.fields["display_name"].max_length
             attrs["display_name"] = attrs["username"][:max_length]

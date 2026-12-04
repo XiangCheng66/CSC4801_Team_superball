@@ -6,7 +6,10 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.db import IntegrityError, OperationalError, connection, transaction
+from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient
+
+from accounts.serializers import StrictSerializer
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -55,6 +58,46 @@ def test_registration_and_login_share_username_normalization(client):
         response = post(client, "/api/auth/login/", {"username": spelling, "password": PASSWORD})
         assert response.status_code == 200
         assert response.json()["data"]["id"] == account["id"]
+
+
+def test_account_lookup_matches_lowercase_uniqueness_expression():
+    user = User.objects.create_user(
+        username="CaféExample", email="alice@example.test", password=PASSWORD, role="Candidate",
+    )
+    statements = []
+
+    def record_lookup(execute, sql, params, many, context):
+        statements.append(sql)
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(record_lookup):
+        assert User.objects.get_by_natural_key("caféexample").pk == user.pk
+
+    assert len(statements) == 1
+    assert statements[0].upper().count("LOWER(") == 2
+
+
+@pytest.mark.parametrize("repeat, status", [(120, 201), (121, 400)])
+def test_registration_validates_email_length_after_lowercasing(client, repeat, status):
+    email = "İ" * repeat + "a@example.test"
+    response = post(client, "/api/auth/register/", registration(email=email))
+    assert response.status_code == status
+    if status == 201:
+        assert len(email.lower()) == 254
+        assert response.json()["data"]["email"] == User.objects.get().email == email.lower()
+    else:
+        assert response.json()["error"]["code"] == "validation_error"
+        assert "email" in response.json()["error"]["fields"]
+        assert not User.objects.exists()
+
+
+def test_unknown_field_validation_message_is_utf8_encodable():
+    name = "field" + chr(0xD800)
+    serializer = StrictSerializer(data={name: True})
+    assert not serializer.is_valid()
+
+    errors = json.loads(JSONRenderer().render(serializer.errors))
+    assert errors == {"non_field_errors": [r"Unknown fields: field\ud800"]}
 
 
 @pytest.mark.parametrize("username, normalized, fields", [
