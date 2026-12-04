@@ -25,7 +25,7 @@
 - 时段已占用：409 `slot_already_booked`，精确消息 `Slot already booked`。
 - 申请已有预约：409 `application_already_booked`。
 - 申请不再 Interviewing 或时段已开始：409 `booking_ineligible`。
-- 权限先于冲突校验；写入中时段占用优先于申请重复、状态/时间校验。失败不改变任何记录。
+- 权限检查先执行。取得写锁后先验证申请状态，再检查时段占用、申请重复预约和时段是否已开始。失败不改变任何记录。
 
 ## 数据库原子性
 

@@ -17,6 +17,11 @@ class IsEmployer(BasePermission):
         return request.user.is_authenticated and request.user.role == "Employer"
 
 
+def require_workspace_owner(user, employer_id):
+    if employer_id is not None and employer_id != user.pk:
+        raise PermissionDenied("The signed-in employer changed.", code="workspace_account_changed")
+
+
 def get_owned_object(queryset, user, *, owner_field="owner_id", **lookup):
     """Authorize an explicit owner ID before resolving the object.
 

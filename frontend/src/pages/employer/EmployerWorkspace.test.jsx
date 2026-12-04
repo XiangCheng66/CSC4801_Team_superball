@@ -61,10 +61,39 @@ it('saves the company profile through the API', async () => {
   fireEvent.click(screen.getByRole('button', { name: '保存公司资料' }));
 
   await screen.findByText('公司资料已保存。');
-  expect(employerApi.saveCompany).toHaveBeenCalledWith({
+  expect(employerApi.saveCompany).toHaveBeenCalledWith(user.id, {
     company_name: '  Superball Labs ',
     description: 'We hire.',
   });
+});
+
+it('binds new company and job writes to the displayed employer and keeps rejected drafts', async () => {
+  const changed = new ApiError('The signed-in employer changed.', { status: 403, code: 'workspace_account_changed' });
+  employerApi.saveCompany.mockRejectedValue(changed);
+  employerApi.createJob.mockRejectedValue(changed);
+  renderWorkspace();
+
+  const company = await screen.findByLabelText('公司名称');
+  expect(employerApi.getCompany).toHaveBeenCalledWith(user.id, expect.any(AbortSignal));
+  expect(employerApi.listJobs).toHaveBeenCalledWith(user.id, expect.any(AbortSignal));
+  fireEvent.change(company, { target: { value: 'Original company draft' } });
+  fireEvent.change(screen.getByLabelText('公司简介'), { target: { value: 'Company description' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存公司资料' }));
+
+  const title = screen.getByLabelText('岗位标题');
+  fireEvent.change(title, { target: { value: 'Original job draft' } });
+  fireEvent.change(screen.getByLabelText('岗位描述'), { target: { value: 'Job description' } });
+  fireEvent.click(screen.getByRole('button', { name: '发布岗位' }));
+  await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+  expect(employerApi.saveCompany).toHaveBeenCalledWith(user.id, {
+    company_name: 'Original company draft', description: 'Company description',
+  });
+  expect(employerApi.createJob).toHaveBeenCalledWith(user.id, {
+    title: 'Original job draft', description: 'Job description', required_skills: [],
+  });
+  expect(screen.getAllByRole('alert').every((alert) => alert.textContent.includes('当前登录账号已变更'))).toBe(true);
+  expect(company).toHaveValue('Original company draft');
+  expect(title).toHaveValue('Original job draft');
 });
 
 it('locks the submitted company and job fields until their saves finish', async () => {
@@ -122,7 +151,7 @@ it('publishes a job with split skills for server normalization', async () => {
   fireEvent.click(screen.getByRole('button', { name: '发布岗位' }));
 
   await screen.findByText('已发布「Data Engineer」。');
-  expect(employerApi.createJob).toHaveBeenCalledWith({
+  expect(employerApi.createJob).toHaveBeenCalledWith(user.id, {
     title: 'Data Engineer',
     description: 'Pipelines.',
     required_skills: ['Python', ' python ', ' SQL'],
@@ -177,7 +206,7 @@ it('submits full Unicode job titles when creating or editing', async () => {
   fireEvent.change(screen.getByLabelText('岗位描述'), { target: { value: 'Build services.' } });
   fireEvent.click(screen.getByRole('button', { name: '发布岗位' }));
   expect(await screen.findByText(title, { exact: true })).toBeVisible();
-  expect(employerApi.createJob).toHaveBeenCalledWith({
+  expect(employerApi.createJob).toHaveBeenCalledWith(user.id, {
     title, description: 'Build services.', required_skills: [],
   });
 

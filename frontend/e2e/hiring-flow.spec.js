@@ -28,7 +28,7 @@ test('fresh applicants reach an interview through the combined A, B and C workfl
   await page.getByLabel('岗位标题', { exact: true }).fill(title);
   await page.getByLabel('岗位描述', { exact: true }).fill('Build reliable services.');
   await page.getByLabel('技能要求（逗号分隔，可留空）').fill('Python, SQL');
-  const jobCreated = page.waitForResponse((r) => r.url().endsWith('/api/employer/jobs/') && r.request().method() === 'POST');
+  const jobCreated = page.waitForResponse((r) => /\/api\/employer\/jobs\/owner\/\d+\/$/.test(r.url()) && r.request().method() === 'POST');
   await page.getByRole('button', { name: '发布岗位' }).click();
   const jobResponse = await jobCreated;
   expect(jobResponse.status()).toBe(201);

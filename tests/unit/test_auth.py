@@ -1,11 +1,13 @@
 import json
 from io import StringIO
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.sessions.middleware import SessionMiddleware
 from django.core.management import call_command
 from django.db import IntegrityError, OperationalError, connection, transaction
+from django.test import RequestFactory
 from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient
 
@@ -80,6 +82,59 @@ def test_login_keeps_existing_passwords_literal(client):
     signed_in = post(client, "/api/auth/login/", credentials)
     assert signed_in.status_code == 200
     assert signed_in.json()["data"]["id"] == user.pk
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("username", 13579), ("email", 1.5), ("password", 123456789.5), ("display_name", 123),
+])
+def test_registration_requires_json_strings(client, field, value):
+    response = post(client, "/api/auth/register/", registration(**{field: value}))
+
+    assert response.status_code == 400
+    assert field in response.json()["error"]["fields"]
+    assert not User.objects.exists()
+
+
+@pytest.mark.parametrize("field", ["username", "password"])
+def test_login_rejects_non_string_credentials_before_authentication(client, field):
+    credentials = {"username": "alice", "password": PASSWORD, field: 123456789.5}
+    with patch("accounts.views.authenticate", return_value=None) as authenticate:
+        response = post(client, "/api/auth/login/", credentials)
+
+    assert response.status_code == 400
+    assert field in response.json()["error"]["fields"]
+    authenticate.assert_not_called()
+
+
+def test_invalid_decoded_session_key_is_discarded_before_lookup(settings):
+    request = RequestFactory().get("/api/auth/me/")
+    request.COOKIES[settings.SESSION_COOKIE_NAME] = f"invalid{chr(0)}session"
+    middleware = SessionMiddleware(lambda request: None)
+
+    with patch("django.contrib.sessions.backends.db.SessionStore._get_session_from_db", return_value=None) as lookup:
+        middleware.process_request(request)
+        assert request.session.get("_auth_user_id") is None
+        assert request.session.session_key is None
+        lookup.assert_not_called()
+
+
+@pytest.mark.parametrize("path", ["/api/health/", "/api/auth/me/"])
+def test_request_media_encoding_failures_return_parse_error(client, path):
+    with patch("rest_framework.negotiation.order_by_precedence", side_effect=UnicodeError):
+        response = client.get(path)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "parse_error"
+    assert "no-store" in response.headers["Cache-Control"]
+
+
+@pytest.mark.parametrize("path", ["/api/health/", "/api/auth/me/"])
+def test_query_encoding_failures_return_parse_error(client, path):
+    with patch("rest_framework.request.Request.query_params", new_callable=PropertyMock, side_effect=LookupError):
+        response = client.get(path)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "parse_error"
 
 
 def test_account_lookup_matches_lowercase_uniqueness_expression():

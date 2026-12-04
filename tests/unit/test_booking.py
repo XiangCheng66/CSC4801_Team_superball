@@ -90,6 +90,21 @@ def test_fp_sched_2_ineligible_booking(case, status):
     assert not Booking.objects.exists()
 
 
+@pytest.mark.parametrize("status", ["Pending", "Accepted"])
+def test_ineligible_application_is_rejected_before_reading_slot_occupancy(case, status):
+    app = case["apps"][0]
+    app.status = status
+    app.save(update_fields=["status"])
+
+    with patch("scheduling.booking_services.Booking.objects.filter") as booking_lookup:
+        booking_lookup.return_value.exists.return_value = True
+        response = post(client(case["candidate"]), body(case))
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "booking_ineligible"
+    booking_lookup.assert_not_called()
+
+
 @pytest.mark.parametrize('offset', [-1, 0])
 def test_past_and_started_rejected(case, offset):
     slot = case['slots'][0]
