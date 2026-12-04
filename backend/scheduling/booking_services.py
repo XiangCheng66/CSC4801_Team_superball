@@ -67,12 +67,14 @@ def create_booking(user, *, application_id, slot_id):
     try:
         with transaction.atomic():
             application, slot = booking_targets(user, application_id, slot_id, lock=True)
+            if application.status != 'Interviewing':
+                raise BookingIneligible()
             # Check after acquiring both locks; waiting requests see committed bookings.
             if Booking.objects.filter(slot=slot).exists():
                 raise BookingConflict()
             if Booking.objects.filter(application=application).exists():
                 raise ApplicationBooked()
-            if application.status != 'Interviewing' or slot.start_at <= timezone.now():
+            if slot.start_at <= timezone.now():
                 raise BookingIneligible()
             return Booking.objects.create(application=application, slot=slot)
     except IntegrityError:
