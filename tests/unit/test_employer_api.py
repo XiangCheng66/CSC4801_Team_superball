@@ -339,6 +339,42 @@ def test_fp_emp_2_partial_update_rejects_blank_values(client, employer, body):
     assert error_code(response) == "validation_error"
 
 
+@pytest.mark.parametrize(("path", "method", "field", "value"), [
+    (COMPANY, "put", "company_name", 123),
+    (COMPANY, "put", "description", 4.5),
+    (JOBS, "post", "title", 123),
+    (JOBS, "post", "description", 4.5),
+    (JOBS, "post", "required_skills", ["SQL", 4.5]),
+    (JOBS, "patch", "title", 123),
+    (JOBS, "patch", "description", 4.5),
+    (JOBS, "patch", "required_skills", ["SQL", 4.5]),
+])
+def test_employer_writes_reject_numbers_in_text_fields(client, employer, path, method, field, value):
+    signed_in(client, employer)
+    if path == COMPANY:
+        body = {"company_name": "Valid name", "description": "Valid description"}
+    elif method == "post":
+        body = {"title": "Valid title", "description": "Valid description"}
+    else:
+        existing = create_job(employer)
+        path = f"{path}{existing.pk}/"
+        body = {}
+
+    response = getattr(client, method)(path, {**body, field: value}, format="json")
+
+    assert response.status_code == 400
+    assert error_code(response) == "validation_error"
+    assert field in response.json()["error"]["fields"]
+    assert not CompanyProfile.objects.exists()
+    if method == "patch":
+        existing.refresh_from_db()
+        assert (existing.title, existing.description, existing.required_skill_names) == (
+            "Backend Engineer", "Build services.", ["Python"],
+        )
+    else:
+        assert not Job.objects.exists()
+
+
 def test_fp_emp_2_delete_posting_without_dependents_removes_it(client, employer):
     job = create_job(employer, skills=("Python", "SQL"))
 

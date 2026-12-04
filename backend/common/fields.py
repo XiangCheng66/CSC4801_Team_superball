@@ -9,6 +9,15 @@ class ChoiceField(serializers.ChoiceField):
     default_error_messages = {"invalid_choice": "Select one of the allowed values."}
 
 
+class StrictTextField(serializers.CharField):
+    """Accept JSON strings without coercing numbers into text."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
 class PositiveIntegerIdField(serializers.IntegerField):
     default_error_messages = {"invalid": "Use a positive JSON integer."}
 

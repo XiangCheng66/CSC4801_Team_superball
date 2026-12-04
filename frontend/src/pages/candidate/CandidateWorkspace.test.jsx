@@ -50,7 +50,7 @@ it('saves profile using server-normalized values, updates account identity and r
   fireEvent.change(screen.getByLabelText('文字简历'), { target: { value: 'unsaved resume draft' } });
   fireEvent.click(screen.getByRole('button', { name: '保存资料', exact: true }));
   await screen.findByText('资料已保存。');
-  expect(candidateApi.saveProfile).toHaveBeenCalledWith({ display_name: ' Updated Alice ', skills: [' Python', 'SQL', 'python'] });
+  expect(candidateApi.saveProfile).toHaveBeenCalledWith(user.id, { display_name: ' Updated Alice ', skills: [' Python', 'SQL', 'python'] });
   expect(screen.getByLabelText('技术技能')).toHaveValue('python, sql');
   expect(screen.getByLabelText('文字简历')).toHaveValue('unsaved resume draft');
   expect(screen.getByRole('heading', { name: '你好，Updated Alice' })).toBeVisible();
@@ -70,7 +70,7 @@ it('preserves the saved skill array when only the display name changes', async (
   fireEvent.click(screen.getByRole('button', { name: '保存资料', exact: true }));
 
   await screen.findByText('资料已保存。');
-  expect(candidateApi.saveProfile).toHaveBeenCalledWith({ display_name: 'Updated Alice', skills });
+  expect(candidateApi.saveProfile).toHaveBeenCalledWith(user.id, { display_name: 'Updated Alice', skills });
 });
 
 it('submits the full Unicode display name at the API limit', async () => {
@@ -84,7 +84,7 @@ it('submits the full Unicode display name at the API limit', async () => {
   fireEvent.click(screen.getByRole('button', { name: '保存资料', exact: true }));
 
   await screen.findByText('资料已保存。');
-  expect(candidateApi.saveProfile).toHaveBeenCalledWith({ display_name: name, skills: ['python'] });
+  expect(candidateApi.saveProfile).toHaveBeenCalledWith(user.id, { display_name: name, skills: ['python'] });
 });
 
 it('preserves raw resume whitespace, escapes its preview and saves independently of profile drafts', async () => {
@@ -99,7 +99,7 @@ it('preserves raw resume whitespace, escapes its preview and saves independently
   expect(document.querySelector('script')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '保存简历', exact: true }));
   await screen.findByText('简历已保存，仅你本人可以访问。');
-  expect(candidateApi.saveResume).toHaveBeenCalledWith(raw);
+  expect(candidateApi.saveResume).toHaveBeenCalledWith(user.id, raw);
   expect(candidateApi.saveProfile).not.toHaveBeenCalled();
   expect(screen.getByLabelText('技术技能')).toHaveValue('unsaved skill');
 });
@@ -116,6 +116,25 @@ it('keeps drafts and displays field errors after a rejected save', async () => {
   expect(screen.getByLabelText('技术技能')).toHaveValue('invalid skill');
   expect(screen.getByLabelText('文字简历')).toHaveValue('keep draft');
   expect(screen.getByRole('button', { name: '保存资料', exact: true })).toBeEnabled();
+});
+
+it('binds profile and resume reads and writes to the workspace account', async () => {
+  const forbidden = new ApiError('You do not own this resource.', { status: 403, code: 'permission_denied' });
+  candidateApi.saveProfile.mockRejectedValue(forbidden);
+  candidateApi.saveResume.mockRejectedValue(forbidden);
+  render(<App />);
+  const resume = await screen.findByLabelText('文字简历');
+  expect(candidateApi.profile).toHaveBeenCalledWith(user.id, expect.any(AbortSignal));
+  expect(candidateApi.resume).toHaveBeenCalledWith(user.id, expect.any(AbortSignal));
+
+  fireEvent.change(resume, { target: { value: 'private draft' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存简历' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存资料' }));
+  await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+  expect(candidateApi.saveResume).toHaveBeenCalledWith(user.id, 'private draft');
+  expect(candidateApi.saveProfile).toHaveBeenCalledWith(user.id, { display_name: 'Alice', skills: ['python'] });
+  expect(screen.getAllByRole('alert').every((alert) => alert.textContent.includes('当前登录账号已变更'))).toBe(true);
+  expect(resume).toHaveValue('private draft');
 });
 
 it('prevents repeated profile submits while allowing independent resume editing', async () => {

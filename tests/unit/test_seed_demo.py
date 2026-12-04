@@ -113,6 +113,49 @@ def test_seed_demo_removes_temporary_e2e_accounts():
     assert not User.objects.filter(username__startswith="e2e_").exists()
 
 
+def test_seed_demo_restores_case_variant_reserved_username():
+    reserved = User.objects.create_user(
+        username="Candidate1", email="candidate2@example.test", password="TempPass!2026", role="Employer",
+    )
+    User.objects.create_user(
+        username="candidate2", email="candidate1@example.test", password="TempPass!2026", role="Candidate",
+    )
+
+    seed()
+
+    reserved.refresh_from_db()
+    assert reserved.username == "candidate1"
+    assert reserved.role == "Candidate"
+    assert reserved.email == "candidate1@example.test"
+    assert reserved.check_password("LocalDemo!2026")
+    assert reserved.candidate_profile.skills == ["python", "sql"]
+    assert User.objects.get(username="candidate2").email == "candidate2@example.test"
+    assert User.objects.count() == 5
+
+
+def test_seed_demo_uses_a_stable_available_email_without_changing_unrelated_accounts():
+    emails = ["candidate1@example.test", "candidate1+demo1@example.test"]
+    unrelated = [
+        User.objects.create_user(
+            username=f"visitor{index}", email=email, password="TempPass!2026", role="Candidate",
+        )
+        for index, email in enumerate(emails)
+    ]
+
+    for _ in range(2):
+        seed()
+        demo = User.objects.get(username="candidate1")
+        assert demo.email == "candidate1+demo2@example.test"
+        assert demo.check_password("LocalDemo!2026")
+        assert Job.objects.count() == 4
+        assert Application.objects.count() == 5
+
+    for user, email in zip(unrelated, emails, strict=True):
+        user.refresh_from_db()
+        assert user.email == email
+        assert user.check_password("TempPass!2026")
+
+
 def test_seed_demo_no_reset_keeps_unrelated_rows():
     seed()
     extra = Job.objects.create(

@@ -15,11 +15,14 @@ Titles are part of the demo contract because the Playwright suites locate rows
 by heading; keep them stable when changing this file.
 """
 from datetime import datetime, time, timedelta
+from itertools import count
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Count
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from accounts.models import User
@@ -119,19 +122,37 @@ class Command(BaseCommand):
         return jobs
 
     def _seed_accounts(self):
-        users = {}
+        usernames = [username for username, _, _ in ACCOUNTS]
+        reserved = User.objects.annotate(username_key=Lower("username")).filter(username_key__in=usernames)
+        users = {user.username_key: user for user in reserved}
+        other_users = User.objects.exclude(pk__in=[user.pk for user in users.values()]).alias(email_key=Lower("email"))
+        emails = {username: self._available_demo_email(username, other_users) for username in usernames}
+
+        # Release old demo addresses within this transaction before assigning
+        # the final addresses. Two reserved accounts may have swapped emails.
+        for username, user in users.items():
+            if user.email != emails[username]:
+                user.email = f"reset-{uuid4().hex}@example.test"
+                user.save(update_fields=["email"])
+
         for username, role, display_name in ACCOUNTS:
-            user, _ = User.objects.get_or_create(
-                username=username,
-                defaults={"email": f"{username}@example.test", "role": role},
-            )
-            user.email = f"{username}@example.test"
+            user = users.get(username) or User()
+            user.username = username
+            user.email = emails[username]
             user.role = role
             user.display_name = display_name
             user.set_password(DEMO_PASSWORD)
             user.save()
             users[username] = user
         return users
+
+    @staticmethod
+    def _available_demo_email(username, other_users):
+        email = f"{username}@example.test"
+        for suffix in count(1):
+            if not other_users.filter(email_key=email).exists():
+                return email
+            email = f"{username}+demo{suffix}@example.test"
 
     def _seed_companies(self, users):
         for username, (name, description) in COMPANIES.items():
@@ -188,7 +209,7 @@ class Command(BaseCommand):
         statuses = dict(Application.objects.values_list("status").annotate(total=Count("id")))
         self.stdout.write(self.style.SUCCESS("Local/demo data ready (never production data)."))
         self.stdout.write(f"Accounts: {', '.join(name for name, _, _ in ACCOUNTS)}")
-        self.stdout.write(f"Password: {DEMO_PASSWORD}  (email <username>@example.test)")
+        self.stdout.write(f"Password: {DEMO_PASSWORD}  (sign in with the usernames above)")
         self.stdout.write(
             f"Companies: {CompanyProfile.objects.count()} | Jobs: {Job.objects.count()} | "
             f"Skills: {RequiredSkill.objects.count()} | Applications: {Application.objects.count()} {statuses}"

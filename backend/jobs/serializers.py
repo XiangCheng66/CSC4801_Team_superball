@@ -2,6 +2,7 @@
 from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
+from common.fields import StrictTextField
 from jobs.models import Job
 from matching.services import normalize_skill
 
@@ -14,7 +15,7 @@ class SkillListField(serializers.ListField):
     The first spelling wins, so ``["Python", "python"]`` becomes ``["Python"]``.
     """
 
-    child = serializers.CharField(max_length=100, allow_blank=True)
+    child = StrictTextField(max_length=100, allow_blank=True)
 
     def to_internal_value(self, data):
         if isinstance(data, (str, bytes)):
@@ -48,8 +49,8 @@ class JobSerializer(serializers.ModelSerializer):
 class JobWriteSerializer(StrictSerializer):
     """Create/update model. ``employer`` is never accepted from the client."""
 
-    title = serializers.CharField(max_length=200)
-    description = serializers.CharField()
+    title = StrictTextField(max_length=200)
+    description = StrictTextField()
     required_skills = SkillListField(required=False, default=list)
 
     def validate_title(self, value):
@@ -68,6 +69,6 @@ class JobWriteSerializer(StrictSerializer):
 class JobPartialWriteSerializer(JobWriteSerializer):
     """PATCH model: every field optional, but still validated when present."""
 
-    title = serializers.CharField(max_length=200, required=False)
-    description = serializers.CharField(required=False)
+    title = StrictTextField(max_length=200, required=False)
+    description = StrictTextField(required=False)
     required_skills = SkillListField(required=False)

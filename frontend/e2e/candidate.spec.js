@@ -19,7 +19,7 @@ async function put(context, path, data) {
   return context.put(path, { data, headers: { 'X-CSRFToken': csrf.data.csrfToken } });
 }
 
-test('refreshing after another tab switches accounts clears the previous private resume', async ({ page, context }) => {
+test('switching accounts in another tab blocks stale profile and resume saves', async ({ page, context }) => {
   const first = await register(page, 'First Private Candidate');
   const resume = page.getByLabel('文字简历');
   await resume.fill('First candidate private resume');
@@ -35,6 +35,17 @@ test('refreshing after another tab switches accounts clears the previous private
     await otherTab.getByLabel('文字简历').fill('Second candidate private resume');
     await otherTab.getByRole('button', { name: '保存简历' }).click();
     await expect(otherTab.getByText('简历已保存，仅你本人可以访问。')).toBeVisible();
+
+    await page.getByLabel('显示名称', { exact: true }).fill('Unsaved first account name');
+    await resume.fill('Unsaved first account resume');
+    await page.getByRole('button', { name: '保存资料', exact: true }).click();
+    await page.getByRole('button', { name: '保存简历', exact: true }).click();
+    await expect(page.getByText('当前登录账号已变更。请先刷新账号信息，再继续编辑。', { exact: true })).toHaveCount(2);
+    await expect(page.getByText('简历已保存，仅你本人可以访问。')).toHaveCount(0);
+    const otherProfile = (await (await otherTab.request.get('/api/candidate/profile/')).json()).data;
+    const otherResume = (await (await otherTab.request.get('/api/candidate/resume/')).json()).data;
+    expect(otherProfile.display_name).toBe('Second Private Candidate');
+    expect(otherResume.resume_text).toBe('Second candidate private resume');
 
     await page.getByRole('button', { name: '刷新账号信息' }).click();
     await expect(page.getByRole('heading', { name: '你好，Second Private Candidate' })).toBeVisible();

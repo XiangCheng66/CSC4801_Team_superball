@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { beijingInput } from '../src/pages/scheduling/time.js';
+import { LANGUAGE_STORAGE_KEY } from '../src/i18n/languagePreference.js';
 
 async function register(page, suffix, role, displayName) {
   const username = `e2e_abc_${suffix}_${Date.now()}`;
@@ -70,4 +71,42 @@ test('employer jobs feed candidate recommendations and real slots protect deleti
     await expect(recommendation).toHaveCount(0);
     expect((await page.request.get(`/api/employer/jobs/${job.id}/`)).status()).toBe(404);
   } finally { await candidateContext.close(); }
+});
+
+test('matching preserves identical skill text across both editors and job edits', async ({ page, browser }) => {
+  await register(page, 'match_emp', 'Employer', 'Skill Editor Employer');
+  const title = `Skill Editor Role ${Date.now()}`;
+  const skill = '\uFEFFPython';
+  await page.getByLabel('岗位标题', { exact: true }).fill(title);
+  await page.getByLabel('岗位描述', { exact: true }).fill('Compare skills saved through both editors.');
+  await page.getByLabel('技能要求（逗号分隔，可留空）').fill(` ${skill} `);
+  await page.getByRole('button', { name: '发布岗位', exact: true }).click();
+  await expect(page.getByText(`已发布「${title}」。`)).toBeVisible();
+
+  const origin = new URL(page.url()).origin;
+  const candidateContext = await browser.newContext({
+    baseURL: origin,
+    storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: LANGUAGE_STORAGE_KEY, value: 'zh' }] }] },
+  });
+  try {
+    const candidate = await candidateContext.newPage();
+    await register(candidate, 'match_can', 'Candidate', 'Skill Editor Candidate');
+    await candidate.getByLabel('技术技能').fill(` ${skill}, Rust`);
+    await candidate.getByRole('button', { name: '保存资料', exact: true }).click();
+    await expect(candidate.getByText('资料已保存。')).toBeVisible();
+    await candidate.getByRole('button', { name: '岗位推荐', exact: true }).click();
+    const recommendation = candidate.getByRole('article').filter({ has: candidate.getByRole('heading', { name: title, exact: true }) });
+    await expect(recommendation.getByLabel('匹配分 100 分')).toBeVisible();
+
+    const job = page.locator('.job-list li').filter({ has: page.getByText(title, { exact: true }) });
+    await job.getByRole('button', { name: '编辑', exact: true }).click();
+    await page.getByLabel('编辑技能要求').fill(`${skill}, Rust`);
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.getByText(`已更新「${title}」。`)).toBeVisible();
+    await candidate.getByRole('button', { name: '个人资料', exact: true }).click();
+    await candidate.getByRole('button', { name: '岗位推荐', exact: true }).click();
+    await expect(recommendation.getByLabel('匹配分 100 分')).toBeVisible();
+  } finally {
+    await candidateContext.close();
+  }
 });
