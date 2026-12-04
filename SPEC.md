@@ -95,7 +95,7 @@ A booking requires an application owned by the caller in `Interviewing`, a futur
 
 - Registration, sign-in, and session-based writes check CSRF. Input serializers reject extra role and ownership fields. Responses expose a defined set of fields. Resume access is limited to the owner. Applicant lists expose the candidate information needed for recruitment.
 - Business queries bind values through the Django ORM. React renders user input as text. API responses use `Cache-Control: no-store`. Switching accounts remounts the workspace and discards responses from the previous session.
-- Local secrets are stored in the untracked `.env` file. Unit tests use isolated SQLite or PostgreSQL databases. The two database concurrency cases require PostgreSQL.
+- Local secrets are stored in the untracked `.env` file. Unit tests use isolated databases. The full backend suite uses PostgreSQL, including tests for row locks in booking and job writes and for consistent read snapshots. The SQLite suite skips these PostgreSQL-specific cases.
 - Resumes are plain text. Optional PDF extraction and AI enhancements are unimplemented. The application does not send user data to external models.
 
 See the [README](README.md) for the requirement-to-test mapping and [INSTALL](INSTALL.md) for setup and verification commands.

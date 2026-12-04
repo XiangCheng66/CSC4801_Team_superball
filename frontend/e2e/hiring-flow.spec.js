@@ -42,7 +42,12 @@ test('fresh applicants reach an interview through the combined A, B and C workfl
   await page.getByRole('button', { name: '创建时段' }).click();
   expect((await slotCreated).status()).toBe(201);
 
-  const candidateContext = await browser.newContext({ baseURL: new URL(page.url()).origin, timezoneId: 'America/Los_Angeles' });
+  const { origins } = await page.context().storageState();
+  const candidateContext = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+    timezoneId: 'America/Los_Angeles',
+    storageState: { cookies: [], origins },
+  });
   try {
     const candidate = await candidateContext.newPage();
     await register(candidate, 'Candidate', candidateName, stamp);
@@ -60,11 +65,12 @@ test('fresh applicants reach an interview through the combined A, B and C workfl
 
     const jobRow = page.locator('.employer-workspace li').filter({ has: page.getByText(title, { exact: true }) });
     await jobRow.getByRole('button', { name: '申请人', exact: true }).click();
-    const state = page.getByLabel(`${candidateName} 的申请状态`);
-    await expect(state).toHaveValue('Pending');
     const applicants = await page.request.get(`/api/employer/jobs/${job.id}/applicants/`);
     expect(applicants.status()).toBe(200);
     expect(await applicants.text()).not.toContain(privateResume);
+    const [application] = (await applicants.json()).data;
+    const state = page.getByLabel(`${candidateName} 的申请状态（求职者 #${application.candidate_id}）`);
+    await expect(state).toHaveValue('Pending');
     const markInterviewing = page.waitForResponse((r) => r.url().endsWith('/status/') && r.request().method() === 'PATCH');
     await state.selectOption('Interviewing');
     expect((await markInterviewing).status()).toBe(200);

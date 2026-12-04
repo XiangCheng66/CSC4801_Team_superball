@@ -54,7 +54,7 @@ Windows PowerShell 可运行同等命令：
 cmd.exe /d /c "set TEST_DATABASE_ENGINE=postgresql&& .venv\Scripts\python.exe -m pytest tests/unit -q -ra && npm.cmd --prefix frontend test"
 ```
 
-后端使用独立测试库。使用默认 SQLite 可快速验证其余用例，两个真实并发预约用例需要 PostgreSQL。
+后端使用独立测试库。默认 SQLite 适用于快速检查，会跳过依赖 PostgreSQL 行锁和一致读取快照的用例。完整后端套件使用 PostgreSQL。
 
 ## 需求与测试映射
 

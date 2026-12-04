@@ -165,7 +165,7 @@ it.each(['an applicant status change', 'a slot delete conflict'])('refreshes emp
     id: 8, job_id: 7, job_title: job.title, start_at: '2099-01-02T01:00:00Z', end_at: '2099-01-02T01:30:00Z',
     is_booked: false, is_available: true,
   };
-  const applicant = { id: 9, display_name: 'Casey', status: 'Interviewing', skills: ['Python'], match_score: 100, booking: null };
+  const applicant = { id: 9, candidate_id: 5, display_name: 'Casey', status: 'Interviewing', skills: ['Python'], match_score: 100, booking: null };
   const booking = {
     id: 10, application_id: applicant.id, slot_id: slot.id, job_title: job.title, candidate_name: 'Casey',
     start_at: slot.start_at, end_at: slot.end_at,
@@ -194,7 +194,7 @@ it.each(['an applicant status change', 'a slot delete conflict'])('refreshes emp
     expect(availabilityApi.remove).toHaveBeenCalledWith(slot.id);
   } else {
     fireEvent.click(await screen.findByRole('button', { name: '申请人', exact: true }));
-    fireEvent.change(await screen.findByLabelText('Casey 的申请状态'), { target: { value: 'Accepted' } });
+    fireEvent.change(await screen.findByLabelText('Casey 的申请状态（求职者 #5）'), { target: { value: 'Accepted' } });
     expect(await screen.findByText(/面试：/)).toBeVisible();
     expect(employerApi.updateApplicationStatus).toHaveBeenCalledWith(applicant.id, 'Accepted');
   }

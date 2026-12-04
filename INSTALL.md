@@ -21,7 +21,13 @@ cd CSC4801_superball
 
 Create local configuration from the example. On Windows PowerShell run `Copy-Item .env.example .env`. On macOS or Linux run `cp .env.example .env`. Keep the existing file if one is present.
 
-In `.env` replace both `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD` placeholders with independently generated random values. The Django key must be at least 50 characters. A password manager can generate both values.
+Generate two independent 64-character hexadecimal values for a new local setup.
+
+```sh
+docker run --rm python:3.12-slim-bookworm python -c "from secrets import token_hex; print(token_hex(32)); print(token_hex(32))"
+```
+
+With Python installed locally, you can run the `python -c` portion directly. Copy the first line into `.env` as `DJANGO_SECRET_KEY` and the second as `POSTGRES_PASSWORD`. The Django key must be at least 50 characters. If using a password manager, configure it to generate random hexadecimal values. This alphabet avoids Compose variable interpolation from dollar signs in unquoted values.
 
 | Variable | Local configuration |
 |---|---|
@@ -63,13 +69,13 @@ The equivalent development command is `python manage.py seed_demo`. See the [REA
 
 ## Run unit tests
 
-The Docker build runs the frontend unit tests. After startup, run the complete PostgreSQL backend suite, including both concurrent booking cases.
+The Docker build runs the frontend unit tests. After startup, run the complete PostgreSQL backend suite, including booking and job row-lock tests and consistent read-snapshot tests.
 
 ```sh
 docker compose exec -T -e TEST_DATABASE_ENGINE=postgresql app python -m pytest tests/unit -q -ra -o cache_dir=/tmp/pytest-cache
 ```
 
-pytest-django creates a separate `test_<POSTGRES_DB>` database and cleans it up afterward. With local dependencies installed, the single command in the README runs both suites non-interactively. For a quick backend check, run `python -m pytest tests/unit -q -ra` with the default SQLite configuration, which skips the two PostgreSQL concurrency cases.
+pytest-django creates a separate `test_<POSTGRES_DB>` database and cleans it up afterward. With local dependencies installed, the single command in the README runs both suites non-interactively. For a quick backend check, run `python -m pytest tests/unit -q -ra` with the default SQLite configuration. It skips PostgreSQL-specific cases, and `-ra` lists the reasons for skips.
 
 CI uses Python 3.12, PostgreSQL 17, and Node.js 22 for dependency, Django configuration, migration, unit test, and frontend build checks. [CI](.github/workflows/ci.yml)
 

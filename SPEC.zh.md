@@ -95,7 +95,7 @@ score = 100 * len(C & R) // len(R)      otherwise
 
 - 注册、登录和会话写请求校验 CSRF，输入序列化器拒绝额外的角色或所有者字段。响应按字段白名单输出。简历仅本人可读写，申请人列表仅返回业务所需的候选人信息。
 - 业务查询通过 Django ORM 绑定值，React 将用户输入作为文本渲染。`/api/` 响应使用 `Cache-Control: no-store`，切换账号时重建工作台并忽略旧会话的响应。
-- 本地秘密使用未跟踪的 `.env`。单元测试使用独立 SQLite 或 PostgreSQL 测试库，两个真实并发预约用例需要 PostgreSQL。
+- 本地秘密使用未跟踪的 `.env`。单元测试使用独立测试库，完整后端套件使用 PostgreSQL，包括预约和岗位写入的行锁测试以及一致读取快照测试。SQLite 会跳过这些 PostgreSQL 专用用例。
 - 简历为纯文本。可选 PDF 解析与 AI 增强未实现，业务数据不发送到外部模型。
 
 需求与测试映射见 [README](README.zh.md)。环境和验证命令见 [INSTALL](INSTALL.zh.md)。
