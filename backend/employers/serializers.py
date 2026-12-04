@@ -2,6 +2,7 @@
 from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
+from common.fields import StrictTextField
 from employers.models import CompanyProfile
 
 
@@ -18,8 +19,8 @@ class CompanyProfileWriteSerializer(StrictSerializer):
     """Write model. ``CharField`` trims whitespace and rejects blank values, so
     ``"   "`` never reaches the database CHECK constraint."""
 
-    company_name = serializers.CharField(max_length=200)
-    description = serializers.CharField()
+    company_name = StrictTextField(max_length=200)
+    description = StrictTextField()
 
     def validate_company_name(self, value):
         name = value.strip()

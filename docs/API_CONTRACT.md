@@ -74,11 +74,11 @@ await apiRequest('/api/auth/logout/', { method: 'POST' });
 | PATCH | `/api/employer/jobs/<id>/` | Employer + CSRF | 200；只改传入字段，`required_skills` 传则整体替换 |
 | DELETE | `/api/employer/jobs/<id>/` | Employer + CSRF | 200 `{deleted: true, id}` |
 
-岗位响应字段：`id`、`title`、`description`、`required_skills`（字符串数组）、`created_at`、`updated_at`。`employer` 只取自会话，客户端传入会因未知字段返回 400。
+岗位响应字段：`id`、`title`、`description`、`required_skills`（字符串数组）、`created_at`、`updated_at`。雇主写入的公司名称、公司简介、岗位标题、岗位描述和每项岗位技能必须为 JSON 字符串。`employer` 只取自会话，客户端传入会因未知字段返回 400。
 
 | HTTP 状态 | code | 含义 |
 |---|---|---|
-| 400 | `validation_error` | 标题或描述为空/纯空白、技能不是数组、含未知字段 |
+| 400 | `validation_error` | 必填文本为空、字段类型不符或含未知字段 |
 | 403 | `permission_denied` | 他人岗位，或无 Employer 角色 |
 | 404 | `not_found` | 公司资料未创建，或岗位不存在 |
 | 409 | `job_has_dependents` | 岗位仍有申请或面试时段，删除被拒且数据不变 |

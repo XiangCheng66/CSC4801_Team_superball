@@ -1,16 +1,8 @@
 from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
+from common.fields import StrictTextField
 from matching import normalize_skills
-
-
-class StrictTextField(serializers.CharField):
-    """DRF CharField otherwise also accepts/coerces numeric JSON values."""
-
-    def to_internal_value(self, data):
-        if not isinstance(data, str):
-            self.fail("invalid")
-        return super().to_internal_value(data)
 
 
 class ProfileInput(StrictSerializer):
