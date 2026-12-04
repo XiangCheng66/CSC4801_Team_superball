@@ -60,6 +60,28 @@ def test_registration_and_login_share_username_normalization(client):
         assert response.json()["data"]["id"] == account["id"]
 
 
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n"], ids=["lf", "cr", "crlf"])
+def test_registration_rejects_passwords_with_line_breaks(client, line_break):
+    response = post(client, "/api/auth/register/", registration(password=f"Reliable{line_break}Pass!4826"))
+
+    assert response.status_code == 400
+    assert response.json()["error"]["fields"]["password"] == ["Password must not contain line breaks."]
+    assert not User.objects.exists()
+    assert client.get("/api/auth/me/").status_code == 401
+
+
+def test_login_keeps_existing_passwords_literal(client):
+    password = "Reliable\nPass!4826"
+    user = User.objects.create_user(username="alice", email="alice@example.test", password=password, role="Candidate")
+    credentials = {"username": user.username, "password": password}
+    altered = {**credentials, "password": password.replace("\n", "")}
+
+    assert post(client, "/api/auth/login/", altered).status_code == 401
+    signed_in = post(client, "/api/auth/login/", credentials)
+    assert signed_in.status_code == 200
+    assert signed_in.json()["data"]["id"] == user.pk
+
+
 def test_account_lookup_matches_lowercase_uniqueness_expression():
     user = User.objects.create_user(
         username="CaféExample", email="alice@example.test", password=PASSWORD, role="Candidate",

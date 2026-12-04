@@ -51,6 +51,11 @@ class RegisterSerializer(StrictSerializer):
     role = ChoiceField(choices=User.Role.choices)
     display_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
+    def validate_password(self, password):
+        if "\r" in password or "\n" in password:
+            raise serializers.ValidationError("Password must not contain line breaks.")
+        return password
+
     def validate(self, attrs):
         if not attrs.get("display_name"):
             max_length = self.fields["display_name"].max_length
