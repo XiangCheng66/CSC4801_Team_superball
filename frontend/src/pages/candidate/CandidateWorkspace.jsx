@@ -10,7 +10,11 @@ function FieldError({ fields, name, id }) {
   return fields[name] ? <span className="field-error" id={id}>{[].concat(fields[name]).join(' ')}</span> : null;
 }
 
-function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
+function profileFailureMessage(failure, t) {
+  return failure.code === 'permission_denied' ? t('candidate.accountChanged') : failure.message;
+}
+
+function ProfileEditor({ userId, onUserChanged, onSkillsSaved, onLoggedOut }) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -27,7 +31,7 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
     const controller = new AbortController();
     setLoading(true);
     setLoadError('');
-    Promise.all([candidateApi.profile(controller.signal), candidateApi.resume(controller.signal)])
+    Promise.all([candidateApi.profile(userId, controller.signal), candidateApi.resume(userId, controller.signal)])
       .then(([profile, savedResume]) => {
         if (controller.signal.aborted) return;
         setName(profile.display_name);
@@ -37,11 +41,11 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
       .catch((failure) => {
         if (controller.signal.aborted) return;
         if (failure.status === 401) onLoggedOut();
-        else setLoadError(failure.message);
+        else setLoadError(profileFailureMessage(failure, t));
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, userId]);
 
   async function saveProfile(event) {
     event.preventDefault();
@@ -49,7 +53,7 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
     setProfileBusy(true);
     setProfileResult({});
     try {
-      const saved = await candidateApi.saveProfile({
+      const saved = await candidateApi.saveProfile(userId, {
         display_name: name,
         skills: skills.text === skills.saved.join(', ') ? skills.saved : skills.text.split(/[,，\r\n]/),
       });
@@ -60,7 +64,7 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
       setProfileResult({ notice: t('candidate.profileSaved') });
     } catch (failure) {
       if (failure.status === 401) onLoggedOut();
-      else setProfileResult({ error: failure.message, fields: failure.fields });
+      else setProfileResult({ error: profileFailureMessage(failure, t), fields: failure.fields });
     } finally { setProfileBusy(false); }
   }
 
@@ -70,12 +74,12 @@ function ProfileEditor({ onUserChanged, onSkillsSaved, onLoggedOut }) {
     setResumeBusy(true);
     setResumeResult({});
     try {
-      const saved = await candidateApi.saveResume(resume);
+      const saved = await candidateApi.saveResume(userId, resume);
       setResume(saved.resume_text);
       setResumeResult({ notice: t('candidate.resumeSaved') });
     } catch (failure) {
       if (failure.status === 401) onLoggedOut();
-      else setResumeResult({ error: failure.message, fields: failure.fields });
+      else setResumeResult({ error: profileFailureMessage(failure, t), fields: failure.fields });
     } finally { setResumeBusy(false); }
   }
 
@@ -166,7 +170,7 @@ export default function CandidateWorkspace({ user, onUserChanged, onLoggedOut })
         <button className={tab === 'applications' ? 'active' : ''} aria-pressed={tab === 'applications'} onClick={() => setTab('applications')}>{t('candidate.tabApplications')}</button>
         <button className={tab === 'bookings' ? 'active' : ''} aria-pressed={tab === 'bookings'} onClick={() => setTab('bookings')}>{t('candidate.tabBookings')}</button>
       </nav>
-      <div hidden={tab !== 'profile'}><ProfileEditor onUserChanged={onUserChanged} onLoggedOut={onLoggedOut} onSkillsSaved={() => setRevision((value) => value + 1)} /></div>
+      <div hidden={tab !== 'profile'}><ProfileEditor userId={user.id} onUserChanged={onUserChanged} onLoggedOut={onLoggedOut} onSkillsSaved={() => setRevision((value) => value + 1)} /></div>
       {tab === 'jobs' && <Recommendations revision={revision} onLoggedOut={onLoggedOut} />}
       {tab === 'applications' && <Applications onLoggedOut={onLoggedOut} onBrowseJobs={() => setTab('jobs')} />}
       {tab === 'bookings' && <BookingPanel role="Candidate" onLoggedOut={onLoggedOut} />}
