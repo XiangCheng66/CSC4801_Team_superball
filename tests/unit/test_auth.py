@@ -287,6 +287,48 @@ def test_invalid_json_and_unknown_api_paths_use_error_contract(client):
         assert response.status_code == 404 and response.json()["error"]["code"] == "not_found"
 
 
+@pytest.mark.parametrize("path", ["/api/health/", "/api/applications/"])
+def test_query_field_limit_uses_client_error_contract(client, settings, path):
+    assert post(client, "/api/auth/register/", registration()).status_code == 201
+    settings.DATA_UPLOAD_MAX_NUMBER_FIELDS = 1
+
+    assert client.get(path).status_code == 200
+    response = client.get(path, {"first": "one", "second": "two"})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+@pytest.mark.parametrize("path", ["/api/auth/register/", "/api/auth/login/"])
+def test_json_decoder_recursion_error_uses_parse_error_contract(client, path):
+    client.get("/api/auth/csrf/")
+    token = client.cookies["csrftoken"].value
+    with (
+        patch("rest_framework.utils.json.load", side_effect=RecursionError),
+        patch("rest_framework.utils.json.loads", side_effect=RecursionError),
+    ):
+        response = client.post(path, "{}", content_type="application/json", HTTP_X_CSRFTOKEN=token)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "parse_error"
+
+
+def test_json_charset_accepts_text_codecs_only(client):
+    client.get("/api/auth/csrf/")
+    token = client.cookies["csrftoken"].value
+    invalid = client.post(
+        "/api/auth/register/", "e30=", content_type="application/json; charset=base64",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert invalid.status_code == 400
+    assert invalid.json()["error"]["code"] == "parse_error"
+
+    valid = client.post(
+        "/api/auth/register/", json.dumps(registration()).encode("utf-16"),
+        content_type="application/json; charset=utf-16", HTTP_X_CSRFTOKEN=token,
+    )
+    assert valid.status_code == 201
+
+
 def test_health_probes_database_and_hides_connection_errors(client):
     assert client.get("/api/health/").json()["data"]["status"] == "ok"
     with patch("common.views.connection.cursor", side_effect=OperationalError("private connection details")):

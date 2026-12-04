@@ -1,5 +1,6 @@
 import logging
 
+from django.core.exceptions import TooManyFieldsSent
 from django.http import JsonResponse
 from rest_framework import exceptions
 from rest_framework.response import Response
@@ -30,6 +31,9 @@ class JobHasDependents(exceptions.APIException):
 
 
 def api_exception_handler(exc, context):
+    if isinstance(exc, TooManyFieldsSent):
+        return Response(error_payload("validation_error", "Too many request parameters."), status=400)
+
     response = exception_handler(exc, context)
     if response is None:
         logger.error("Unhandled API exception", exc_info=(type(exc), exc, exc.__traceback__))

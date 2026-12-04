@@ -83,16 +83,16 @@ await apiRequest('/api/auth/logout/', { method: 'POST' });
 | 404 | `not_found` | 公司资料未创建，或岗位不存在 |
 | 409 | `job_has_dependents` | 岗位仍有申请或面试时段，删除被拒且数据不变 |
 
-注册字段包括 `username`（3～150 字符）、`email`、`password`（8～128 字符且通过 Django 密码校验）、`role`（严格为 `Candidate` 或 `Employer`），以及可选的 `display_name`（最多 100 字符）。省略显示名称或传入空白时，使用规范化后用户名的前 100 个字符作为显示名称。未知字段拒绝。用户名与邮箱在数据库中不区分大小写唯一，邮箱保存为小写。
+注册字段包括 `username`（3～150 字符）、`email`（原值及转小写后均最多 254 字符）、`password`（8～128 字符且通过 Django 密码校验）、`role`（严格为 `Candidate` 或 `Employer`），以及可选的 `display_name`（最多 100 字符）。省略显示名称或传入空白时，使用规范化后用户名的前 100 个字符作为显示名称。未知字段拒绝。用户名与邮箱在数据库中不区分大小写唯一，邮箱保存为小写。
 
-登录字段仅为 `username`、`password`；用户名不区分大小写。公开账号字段严格限定为 `id/username/email/display_name/role`，不返回密码哈希、会话 ID 或内部权限标志。
+登录字段仅为 `username`、`password`；用户名查找使用与数据库唯一约束一致的小写规则。公开账号字段严格限定为 `id/username/email/display_name/role`，不返回密码哈希、会话 ID 或内部权限标志。
 
 ## 错误约定
 
 | HTTP 状态 | code | 含义 |
 |---|---|---|
-| 400 | `validation_error` | 输入不合法；可带 `fields` |
-| 400 | `parse_error` | 无法解析 JSON |
+| 400 | `validation_error` | 输入不合法或请求参数数量超过服务端限制；可带 `fields` |
+| 400 | `parse_error` | 无法解码或解析 JSON |
 | 401 | `not_authenticated` | 未登录或会话失效 |
 | 401 | `invalid_credentials` | 登录凭证错误 |
 | 403 | `permission_denied` | 已登录但角色或所有权错误 |
