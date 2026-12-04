@@ -81,10 +81,11 @@ def test_fp_sched_2_eligible_booking(case):
 def test_fp_sched_2_slot_list_offers_only_unbooked_future_slots(case):
     # Both extra slots belong to the same employer, so the employer predicate
     # cannot hide them: availability and the past bound must.
+    now = timezone.now()
     past = InterviewSlot.objects.create(
         job=case['slots'][0].job,
-        start_at=timezone.now() - timedelta(hours=2),
-        end_at=timezone.now() - timedelta(hours=2) + timedelta(minutes=30),
+        start_at=now - timedelta(hours=2),
+        end_at=now - timedelta(hours=2) + timedelta(minutes=30),
     )
     Booking.objects.create(application=case['apps'][1], slot=case['slots'][0])
 
