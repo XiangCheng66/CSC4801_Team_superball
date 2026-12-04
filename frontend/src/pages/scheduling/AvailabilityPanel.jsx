@@ -3,7 +3,7 @@ import { availabilityApi } from '../../api/scheduling';
 import { useI18n } from '../../i18n/LanguageProvider';
 import { beijingInput, formatTime, slotTimes } from './time';
 
-export default function AvailabilityPanel({ onLoggedOut, revision = 0 }) {
+export default function AvailabilityPanel({ onLoggedOut, revision = 0, onBookingConflict }) {
   const { t } = useI18n();
   const [jobs, setJobs] = useState([]);
   const [slots, setSlots] = useState([]);
@@ -95,6 +95,7 @@ export default function AvailabilityPanel({ onLoggedOut, revision = 0 }) {
       else {
         setError(errorText(failure));
         if (failure.status === 409 || failure.status === 404) refresh();
+        if (failure.code === 'slot_booked') onBookingConflict?.();
       }
     } finally { setBusy(false); }
   }

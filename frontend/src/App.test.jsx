@@ -159,7 +159,7 @@ it('integrates employer account controls, company/jobs and availability and refr
   expect(authApi.logout).toHaveBeenCalledTimes(1);
 });
 
-it('refreshes employer slots and bookings after changing an applicant status', async () => {
+it.each(['an applicant status change', 'a slot delete conflict'])('refreshes employer slots and bookings after %s', async (cause) => {
   const job = { id: 7, title: 'Developer', description: 'Build services', required_skills: ['Python'] };
   const slot = {
     id: 8, job_id: 7, job_title: job.title, start_at: '2099-01-02T01:00:00Z', end_at: '2099-01-02T01:30:00Z',
@@ -178,6 +178,7 @@ it('refreshes employer slots and bookings after changing an applicant status', a
   employerApi.updateApplicationStatus.mockResolvedValue(updated);
   availabilityApi.jobs.mockResolvedValue([job]);
   availabilityApi.list.mockResolvedValueOnce([slot]).mockResolvedValue([{ ...slot, is_booked: true, is_available: false }]);
+  availabilityApi.remove.mockRejectedValue(new ApiError('Slot booked.', { status: 409, code: 'slot_booked' }));
   bookingApi.list.mockResolvedValueOnce([]).mockResolvedValue([booking]);
 
   render(<App />);
@@ -186,10 +187,17 @@ it('refreshes employer slots and bookings after changing an applicant status', a
   expect(within(slots).getByRole('button', { name: /删除时段/ })).toBeVisible();
   expect(await screen.findByText('暂无预约记录。')).toBeVisible();
 
-  fireEvent.click(await screen.findByRole('button', { name: '申请人', exact: true }));
-  fireEvent.change(await screen.findByLabelText('Casey 的申请状态'), { target: { value: 'Accepted' } });
-  expect(await screen.findByText(/面试：/)).toBeVisible();
-  expect(employerApi.updateApplicationStatus).toHaveBeenCalledWith(applicant.id, 'Accepted');
+  if (cause === 'a slot delete conflict') {
+    fireEvent.click(within(slots).getByRole('button', { name: /删除时段/ }));
+    fireEvent.click(within(slots).getByRole('button', { name: '确认删除' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('已被预约');
+    expect(availabilityApi.remove).toHaveBeenCalledWith(slot.id);
+  } else {
+    fireEvent.click(await screen.findByRole('button', { name: '申请人', exact: true }));
+    fireEvent.change(await screen.findByLabelText('Casey 的申请状态'), { target: { value: 'Accepted' } });
+    expect(await screen.findByText(/面试：/)).toBeVisible();
+    expect(employerApi.updateApplicationStatus).toHaveBeenCalledWith(applicant.id, 'Accepted');
+  }
   await waitFor(() => {
     const refreshedSlots = within(screen.getByRole('list', { name: '我的面试时段' }));
     expect(refreshedSlots.getByText('已预约', { exact: true })).toBeVisible();

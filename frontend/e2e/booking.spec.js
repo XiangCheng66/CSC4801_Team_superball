@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { formatTime } from '../src/pages/scheduling/time.js';
 
 // Each browser context sets its language when it opens the app.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 // Run against an isolated database freshly populated by seed_demo.
-test('candidate books, stale competitor sees conflict, employer sees booking, mobile is usable', async ({ browser }) => {
+test('a new booking becomes visible to the employer after a slot delete conflict', async ({ browser }) => {
   const first = await browser.newContext({ timezoneId: 'America/Los_Angeles' });
   const second = await browser.newContext();
   const employer = await browser.newContext();
@@ -28,12 +29,21 @@ test('candidate books, stale competitor sees conflict, employer sees booking, mo
     }
     const [slot] = (await (await a.request.get(`${base}/api/booking-applications/`)).json()).data;
     const slots = (await (await a.request.get(`${base}/api/booking-applications/${slot.id}/slots/`)).json()).data;
+    const e = await login(employer, 'employer1');
+    await expect(e.getByText('暂无预约记录。')).toBeVisible();
+    const staleSlot = e.getByRole('list', { name: '我的面试时段' }).getByRole('listitem')
+      .filter({ hasText: formatTime(slots[0].start_at) });
+    await staleSlot.getByRole('button', { name: /删除时段/ }).click();
     const response = a.waitForResponse((r) => r.url().endsWith('/api/bookings/') && r.request().method() === 'POST');
     await a.getByRole('button', { name: /^预约 / }).first().click();
     const created = await response;
     expect(created.status()).toBe(201);
     const booking = (await created.json()).data;
     expect(booking.slot_id).toBe(slots[0].id);
+    await staleSlot.getByRole('button', { name: '确认删除' }).click();
+    await expect(e.getByRole('alert')).toContainText('该时段已被预约');
+    await expect(staleSlot.getByText('已预约', { exact: true })).toBeVisible();
+    await expect(e.getByRole('list', { name: '预约记录' })).toContainText(`预约 #${booking.id}`);
     await expect(a.getByRole('list', { name: '预约记录' })).toContainText('Backend Developer');
     await b.getByRole('button', { name: /^预约 / }).first().click();
     await expect(b.getByRole('alert')).toContainText('这个时段已被预约');
@@ -45,7 +55,7 @@ test('candidate books, stale competitor sees conflict, employer sees booking, mo
     await a.setViewportSize({ width: 390, height: 844 });
     expect(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await a.screenshot({ path: 'test-results/booking-candidate-mobile.png', fullPage: true });
-    const e = await login(employer, 'employer1');
+    await e.reload();
     await expect(e.getByRole('list', { name: '预约记录' })).toContainText(`预约 #${booking.id}`);
     await e.getByRole('list', { name: '预约记录' }).screenshot({ path: 'test-results/booking-employer.png' });
   } finally {
