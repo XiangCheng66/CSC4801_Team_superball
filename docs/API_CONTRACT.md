@@ -74,6 +74,8 @@ await apiRequest('/api/auth/logout/', { method: 'POST' });
 | PATCH | `/api/employer/jobs/<id>/` | Employer + CSRF | 200；只改传入字段，`required_skills` 传则整体替换 |
 | DELETE | `/api/employer/jobs/<id>/` | Employer + CSRF | 200 `{deleted: true, id}` |
 
+雇主工作台通过 `/api/employer/company/<employer_id>/`（GET、PUT）及 `/api/employer/jobs/owner/<employer_id>/`（GET、POST）绑定页面显示的账号。路径中的账号与当前会话不一致时返回 `403 workspace_account_changed`，旧页面无法提交到新会话的账号。
+
 岗位响应字段：`id`、`title`、`description`、`required_skills`（字符串数组）、`created_at`、`updated_at`。雇主写入的公司名称、公司简介、岗位标题、岗位描述和每项岗位技能必须为 JSON 字符串。`employer` 只取自会话，客户端传入会因未知字段返回 400。
 
 | HTTP 状态 | code | 含义 |
@@ -87,17 +89,18 @@ await apiRequest('/api/auth/logout/', { method: 'POST' });
 
 登录字段仅为 `username`、`password`；用户名查找使用与数据库唯一约束一致的小写规则。公开账号字段严格限定为 `id/username/email/display_name/role`，不返回密码哈希、会话 ID 或内部权限标志。
 
-登录接口按原样校验密码。已有账号的密码哈希不受注册规则调整影响。
+注册和登录的文本字段都要求 JSON 字符串。登录接口按原样校验密码。已有账号的密码哈希不受注册规则调整影响。
 
 ## 错误约定
 
 | HTTP 状态 | code | 含义 |
 |---|---|---|
 | 400 | `validation_error` | 输入不合法或请求参数数量超过服务端限制；可带 `fields` |
-| 400 | `parse_error` | 无法解码或解析 JSON |
+| 400 | `parse_error` | 请求头或查询编码无效，或无法解码或解析 JSON |
 | 401 | `not_authenticated` | 未登录或会话失效 |
 | 401 | `invalid_credentials` | 登录凭证错误 |
 | 403 | `permission_denied` | 已登录但角色或所有权错误 |
+| 403 | `workspace_account_changed` | 雇主工作台的账号 ID 与当前会话不同 |
 | 403 | `csrf_failed` | CSRF 校验失败 |
 | 404 | `not_found` | 路径或允许访问的目标不存在 |
 | 405 | `method_not_allowed` | 请求方法不支持 |

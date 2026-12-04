@@ -4,7 +4,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from common.fields import ChoiceField
+from common.fields import ChoiceField, StrictTextField
 
 User = get_user_model()
 
@@ -26,7 +26,7 @@ class StrictSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
-class UsernameField(serializers.CharField):
+class UsernameField(StrictTextField):
     def run_validation(self, data=serializers.empty):
         username = super().run_validation(data)
         normalized = User.normalize_username(username)
@@ -37,6 +37,11 @@ class UsernameField(serializers.CharField):
 
 
 class RegistrationEmailField(serializers.EmailField):
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
     def run_validation(self, data=serializers.empty):
         email = super().run_validation(data).lower()
         if len(email) > self.max_length:
@@ -47,9 +52,9 @@ class RegistrationEmailField(serializers.EmailField):
 class RegisterSerializer(StrictSerializer):
     username = UsernameField(min_length=3, max_length=150, validators=[UnicodeUsernameValidator()])
     email = RegistrationEmailField(max_length=User._meta.get_field("email").max_length)
-    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    password = StrictTextField(max_length=128, trim_whitespace=False, write_only=True)
     role = ChoiceField(choices=User.Role.choices)
-    display_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    display_name = StrictTextField(max_length=100, required=False, allow_blank=True)
 
     def validate_password(self, password):
         if "\r" in password or "\n" in password:
@@ -70,4 +75,4 @@ class RegisterSerializer(StrictSerializer):
 
 class LoginSerializer(StrictSerializer):
     username = UsernameField(max_length=150)
-    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    password = StrictTextField(max_length=128, trim_whitespace=False, write_only=True)
