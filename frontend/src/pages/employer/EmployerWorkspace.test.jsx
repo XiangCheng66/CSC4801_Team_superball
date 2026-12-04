@@ -295,8 +295,32 @@ it('lists applicants with score, skills and status for an owned posting', async 
   expect(screen.getByText('匹配分 100')).toBeInTheDocument();
   expect(screen.getByText('技能：python、sql')).toBeInTheDocument();
   expect(screen.getByText('申请人（1）')).toBeInTheDocument();
-  expect(screen.getByLabelText('Demo Candidate 1 的申请状态')).toHaveValue('Pending');
+  expect(screen.getByLabelText('Demo Candidate 1 的申请状态（求职者 #5）')).toHaveValue('Pending');
   expect(employerApi.listApplicants).toHaveBeenCalledWith(7);
+});
+
+it('distinguishes equally ranked same-name applicants before changing their status', async () => {
+  const first = { ...applicant, display_name: 'Alex Lee' };
+  const second = { ...first, id: 12, candidate_id: 6 };
+  const updated = { ...second, status: 'Accepted' };
+  employerApi.listJobs.mockResolvedValue([job]);
+  employerApi.listApplicants.mockResolvedValueOnce([first, second]).mockResolvedValue([first, updated]);
+  employerApi.updateApplicationStatus.mockResolvedValue(updated);
+  renderWorkspace();
+
+  fireEvent.click(await screen.findByRole('button', { name: '申请人', exact: true }));
+  const panel = await screen.findByRole('list', { name: `${job.title} 的申请人` });
+  expect(within(panel).getByText('求职者 #5')).toBeVisible();
+  expect(within(panel).getByText('求职者 #6')).toBeVisible();
+  const firstStatus = within(panel).getByRole('combobox', { name: 'Alex Lee 的申请状态（求职者 #5）' });
+  const secondStatus = within(panel).getByRole('combobox', { name: 'Alex Lee 的申请状态（求职者 #6）' });
+  expect(firstStatus).toHaveValue('Pending');
+  expect(secondStatus).toHaveValue('Pending');
+
+  fireEvent.change(secondStatus, { target: { value: 'Accepted' } });
+  await waitFor(() => expect(employerApi.updateApplicationStatus).toHaveBeenCalledWith(second.id, 'Accepted'));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Alex Lee 的申请状态（求职者 #6）' })).toHaveValue('Accepted'));
+  expect(screen.getByRole('combobox', { name: 'Alex Lee 的申请状态（求职者 #5）' })).toHaveValue('Pending');
 });
 
 it('refreshes the open applicant panel and reorders scores after job skills change', async () => {
@@ -375,13 +399,13 @@ it('changes an applicant status through the API and reflects the new value', asy
 
   await screen.findByText('Backend Engineer');
   fireEvent.click(screen.getByRole('button', { name: '申请人' }));
-  fireEvent.change(await screen.findByLabelText('Demo Candidate 1 的申请状态'), {
+  fireEvent.change(await screen.findByLabelText('Demo Candidate 1 的申请状态（求职者 #5）'), {
     target: { value: 'Interviewing' },
   });
 
   await waitFor(() => expect(employerApi.updateApplicationStatus).toHaveBeenCalledWith(11, 'Interviewing'));
   await waitFor(() =>
-    expect(screen.getByLabelText('Demo Candidate 1 的申请状态')).toHaveValue('Interviewing'),
+    expect(screen.getByLabelText('Demo Candidate 1 的申请状态（求职者 #5）')).toHaveValue('Interviewing'),
   );
   expect(screen.getByText('已将「Demo Candidate 1」设为面试中。')).toBeInTheDocument();
 });
@@ -409,7 +433,7 @@ it('refreshes the applicant ranking when a status update returns a changed match
     '匹配分 100', '匹配分 50', '匹配分 0',
   ]);
 
-  fireEvent.change(screen.getByLabelText('Demo Candidate 1 的申请状态'), {
+  fireEvent.change(screen.getByLabelText('Demo Candidate 1 的申请状态（求职者 #5）'), {
     target: { value: 'Rejected' },
   });
 
@@ -420,7 +444,7 @@ it('refreshes the applicant ranking when a status update returns a changed match
     ]);
     const [first] = within(panel).getAllByRole('listitem');
     expect(first).toHaveTextContent('Demo Candidate 2');
-    expect(within(panel).getByLabelText('Demo Candidate 1 的申请状态')).toHaveValue('Rejected');
+    expect(within(panel).getByLabelText('Demo Candidate 1 的申请状态（求职者 #5）')).toHaveValue('Rejected');
   });
   expect(employerApi.listApplicants.mock.calls).toEqual([[job.id], [job.id]]);
 });

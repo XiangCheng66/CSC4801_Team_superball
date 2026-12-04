@@ -379,7 +379,10 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                           {applicants.map((row) => (
                             <li key={row.id}>
                               <div className="applicant-line">
-                                <strong>{row.display_name}</strong>
+                                <div>
+                                  <strong>{row.display_name}</strong>
+                                  <div className="hint">{t('employer.candidateReference', { id: row.candidate_id })}</div>
+                                </div>
                                 <span className="applicant-score">{t('employer.applicantScore', { score: row.match_score })}</span>
                               </div>
                               <p className="hint">
@@ -395,7 +398,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                               <div className="applicant-status">
                                 <span className="hint">{t('employer.applicationStatus')}</span>
                                 <select
-                                  aria-label={t('employer.statusLabel', { name: row.display_name })}
+                                  aria-label={t('employer.statusLabel', { name: row.display_name, id: row.candidate_id })}
                                   value={row.status}
                                   disabled={applicantsBusy}
                                   onChange={(event) => changeStatus(row, event.target.value)}
