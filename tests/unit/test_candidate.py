@@ -1,17 +1,64 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
+from threading import Event
 from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, connections
 from rest_framework.test import APIClient
 
 from candidates.models import CandidateProfile
 from jobs.models import Job
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("explicit_owner", [False, True], ids=["self", "owner-alias"])
+def test_postgres_profile_read_uses_one_snapshot(candidate_user, explicit_owner):
+    if connection.vendor != "postgresql":
+        pytest.skip("Requires PostgreSQL statement snapshots and independent connections")
+
+    CandidateProfile.objects.create(user=candidate_user, skills=["python"])
+    data_before = {"user_id": candidate_user.pk, "display_name": "Alice", "skills": ["python"]}
+    changes = {"display_name": "Alice Updated", "skills": ["rust"]}
+    path = f"/api/candidate/profiles/{candidate_user.pk}/" if explicit_owner else "/api/candidate/profile/"
+    table = connection.ops.quote_name(get_user_model()._meta.db_table)
+    reader = APIClient()
+    reader.force_authenticate(candidate_user)
+    assert reader.get(path).json()["data"] == data_before
+    read_started = Event()
+    write_finished = Event()
+
+    def save_concurrent_profile():
+        try:
+            assert read_started.wait(timeout=10)
+            writer = APIClient()
+            writer.force_authenticate(candidate_user)
+            assert writer.put(path, changes, format="json").status_code == 200
+        finally:
+            connections.close_all()
+            write_finished.set()
+
+    def after_profile_select(execute, sql, params, many, context):
+        result = execute(sql, params, many, context)
+        if f"FROM {table}" in sql and not read_started.is_set():
+            read_started.set()
+            assert write_finished.wait(timeout=10)
+        return result
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        write = executor.submit(save_concurrent_profile)
+        with connection.execute_wrapper(after_profile_select):
+            in_flight = reader.get(path)
+        write.result(timeout=10)
+
+    assert in_flight.status_code == 200
+    assert in_flight.json()["data"] == data_before
+    assert reader.get(path).json()["data"] == {"user_id": candidate_user.pk, **changes}
 
 
 @pytest.mark.parametrize("changes", [

@@ -17,17 +17,20 @@ User = get_user_model()
 class CandidateView(APIView):
     permission_classes = [IsAuthenticated, IsCandidate]
 
-    def owner(self, request, user_id=None):
+    def owner(self, request, user_id=None, *, users=None):
         return get_owned_object(
-            User.objects.all(), request.user, owner_field="pk",
+            User.objects.all() if users is None else users, request.user, owner_field="pk",
             pk=request.user.pk if user_id is None else user_id,
         )
 
 
 class ProfileView(CandidateView):
     def get(self, request, user_id=None):
-        user = self.owner(request, user_id)
-        profile = CandidateProfile.objects.filter(user=user).only("skills").first()
+        users = User.objects.select_related("candidate_profile").only(
+            "username", "display_name", "candidate_profile__skills",
+        )
+        user = self.owner(request, user_id, users=users)
+        profile = getattr(user, "candidate_profile", None)
         return Response({"data": {
             "user_id": user.pk, "display_name": user.display_name or user.username,
             "skills": profile.skills if profile else [],
