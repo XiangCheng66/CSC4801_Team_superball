@@ -7,11 +7,8 @@ const EMPTY_JOB = { title: '', description: '', skills: '' };
 const STATUSES = ['Pending', 'Interviewing', 'Rejected', 'Accepted'];
 
 export function splitSkills(value) {
-  return value
-    .split(/[,，;；\r\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .filter((item, index, all) => all.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === index);
+  // The server applies the same whitespace and matching rules to both roles.
+  return value.split(/[,，;；\r\n]/).filter(Boolean);
 }
 
 export default function EmployerWorkspace({ user, onLoggedOut, embedded = false, onSchedulingChanged }) {
@@ -243,6 +240,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
             value={company.company_name}
             maxLength={200}
             required
+            disabled={companyBusy}
             onChange={(event) => setCompany({ ...company, company_name: event.target.value })}
           />
         </label>
@@ -252,6 +250,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
             value={company.description}
             rows={3}
             required
+            disabled={companyBusy}
             onChange={(event) => setCompany({ ...company, description: event.target.value })}
           />
         </label>
@@ -269,6 +268,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
           <input
             value={draft.title}
             required
+            disabled={jobBusy}
             onChange={(event) => setDraft({ ...draft, title: event.target.value })}
           />
         </label>
@@ -278,6 +278,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
             value={draft.description}
             rows={3}
             required
+            disabled={jobBusy}
             onChange={(event) => setDraft({ ...draft, description: event.target.value })}
           />
         </label>
@@ -285,6 +286,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
           {t('employer.jobSkills')}
           <input
             value={draft.skills}
+            disabled={jobBusy}
             onChange={(event) => setDraft({ ...draft, skills: event.target.value })}
           />
         </label>
@@ -309,6 +311,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                     aria-label={t('employer.editTitle')}
                     value={editing.title}
                     required
+                    disabled={jobBusy}
                     onChange={(event) => setEditing({ ...editing, title: event.target.value })}
                   />
                   <textarea
@@ -316,16 +319,18 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                     value={editing.description}
                     rows={3}
                     required
+                    disabled={jobBusy}
                     onChange={(event) => setEditing({ ...editing, description: event.target.value })}
                   />
                   <input
                     aria-label={t('employer.editSkills')}
                     value={editing.skills}
+                    disabled={jobBusy}
                     onChange={(event) => setEditing({ ...editing, skills: event.target.value })}
                   />
                   <div className="actions">
                     <button className="primary" type="submit" disabled={jobBusy}>{t('employer.save')}</button>
-                    <button className="text-button" type="button" onClick={() => setEditing(null)}>{t('employer.cancel')}</button>
+                    <button className="text-button" type="button" disabled={jobBusy} onClick={() => setEditing(null)}>{t('employer.cancel')}</button>
                   </div>
                 </form>
               ) : (
@@ -344,6 +349,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                     <button
                       className="secondary"
                       type="button"
+                      disabled={jobBusy}
                       onClick={() => setEditing({
                         original: job, title: job.title, description: job.description, skills: job.required_skills.join(', '),
                       })}

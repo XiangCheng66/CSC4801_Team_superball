@@ -67,7 +67,52 @@ it('saves the company profile through the API', async () => {
   });
 });
 
-it('publishes a job with parsed, deduplicated skills', async () => {
+it('locks the submitted company and job fields until their saves finish', async () => {
+  let finishCompany;
+  let finishJob;
+  employerApi.saveCompany.mockImplementation(() => new Promise((resolve) => { finishCompany = resolve; }));
+  employerApi.createJob.mockImplementation(() => new Promise((resolve) => { finishJob = resolve; }));
+  renderWorkspace();
+
+  const name = await screen.findByLabelText('公司名称');
+  const companyDescription = screen.getByLabelText('公司简介');
+  const title = screen.getByLabelText('岗位标题');
+  const jobDescription = screen.getByLabelText('岗位描述');
+  const skills = screen.getByLabelText('技能要求（逗号分隔，可留空）');
+  fireEvent.change(name, { target: { value: 'Superball Labs' } });
+  fireEvent.change(companyDescription, { target: { value: 'We hire.' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存公司资料' }));
+  expect(name).toBeDisabled();
+  expect(companyDescription).toBeDisabled();
+  expect(title).toBeEnabled();
+
+  fireEvent.change(title, { target: { value: job.title } });
+  fireEvent.change(jobDescription, { target: { value: job.description } });
+  fireEvent.click(screen.getByRole('button', { name: '发布岗位' }));
+  for (const field of [title, jobDescription, skills]) expect(field).toBeDisabled();
+
+  await act(async () => { finishCompany({ company_name: 'Superball Labs', description: 'We hire.' }); });
+  expect(name).toBeEnabled();
+  expect(title).toBeDisabled();
+  await act(async () => { finishJob(job); });
+  for (const field of [title, jobDescription, skills]) expect(field).toBeEnabled();
+});
+
+it('keeps the BOM in individual skills for server normalization when editing a job', async () => {
+  const skills = ['\uFEFFPython'];
+  const posting = { ...job, required_skills: skills };
+  employerApi.listJobs.mockResolvedValue([posting]);
+  employerApi.updateJob.mockResolvedValue({ ...posting, required_skills: [...skills, 'Rust'] });
+  renderWorkspace();
+
+  fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+  fireEvent.change(screen.getByLabelText('编辑技能要求'), { target: { value: '\uFEFFPython, Rust' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await screen.findByText('已更新「Backend Engineer」。');
+  expect(employerApi.updateJob).toHaveBeenCalledWith(7, { required_skills: ['\uFEFFPython', ' Rust'] });
+});
+
+it('publishes a job with split skills for server normalization', async () => {
   employerApi.createJob.mockResolvedValue({ ...job, id: 9, title: 'Data Engineer' });
   renderWorkspace();
 
@@ -80,7 +125,7 @@ it('publishes a job with parsed, deduplicated skills', async () => {
   expect(employerApi.createJob).toHaveBeenCalledWith({
     title: 'Data Engineer',
     description: 'Pipelines.',
-    required_skills: ['Python', 'SQL'],
+    required_skills: ['Python', ' python ', ' SQL'],
   });
   expect(screen.getByText(/我的岗位（1）/)).toBeInTheDocument();
 });
@@ -205,9 +250,9 @@ it('escapes user-controlled job text instead of injecting markup', async () => {
   expect(document.querySelector('script')).toBeNull();
 });
 
-it('splitSkills trims, drops blanks and keeps the first spelling', () => {
-  expect(splitSkills(' Python , python ,, SQL\nGo；Rust ')).toEqual(['Python', 'SQL', 'Go', 'Rust']);
-  expect(splitSkills('   ')).toEqual([]);
+it('splitSkills keeps entered characters and supported separators', () => {
+  expect(splitSkills(' Python , python ,, SQL\nGo；Rust ')).toEqual([' Python ', ' python ', ' SQL', 'Go', 'Rust ']);
+  expect(splitSkills('')).toEqual([]);
 });
 
 const applicant = {
