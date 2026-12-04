@@ -73,6 +73,33 @@ def error_code(response):
     return response.json()["error"]["code"]
 
 
+def test_employer_workspace_routes_bind_reads_and_writes_to_the_owner(client, employer, other_employer):
+    company = f"/api/employer/company/{employer.pk}/"
+    jobs = f"/api/employer/jobs/owner/{employer.pk}/"
+    profile_body = {"company_name": "Original Company", "description": "Original description"}
+    job_body = {"title": "Original Job", "description": "Original description"}
+
+    signed_in(client, employer)
+    assert client.put(company, profile_body, format="json").status_code == 201
+    assert client.post(jobs, job_body, format="json").status_code == 201
+
+    signed_in(client, other_employer)
+    for response in (
+        client.get(company), client.get(jobs),
+        client.put(company, {**profile_body, "company_name": "Changed"}, format="json"),
+        client.post(jobs, {**job_body, "title": "Changed"}, format="json"),
+    ):
+        assert response.status_code == 403
+        assert error_code(response) == "workspace_account_changed"
+
+    assert list(CompanyProfile.objects.values_list("user_id", "company_name")) == [(employer.pk, "Original Company")]
+    assert list(Job.objects.values_list("employer_id", "title")) == [(employer.pk, "Original Job")]
+
+    signed_in(client, employer)
+    assert client.get(company).json()["data"]["company_name"] == "Original Company"
+    assert [job["title"] for job in client.get(jobs).json()["data"]] == ["Original Job"]
+
+
 # --- FP-EMP-1: company profile ------------------------------------------------
 
 

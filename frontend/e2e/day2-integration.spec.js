@@ -26,7 +26,7 @@ test('employer jobs feed candidate recommendations and real slots protect deleti
   await page.getByLabel('岗位标题', { exact: true }).fill(title);
   await page.getByLabel('岗位描述', { exact: true }).fill('A real role shared by all three modules.');
   await page.getByLabel('技能要求（逗号分隔，可留空）').fill('Python, SQL');
-  const createdJob = page.waitForResponse((response) => response.url().endsWith('/api/employer/jobs/') && response.request().method() === 'POST');
+  const createdJob = page.waitForResponse((response) => /\/api\/employer\/jobs\/owner\/\d+\/$/.test(response.url()) && response.request().method() === 'POST');
   await page.getByRole('button', { name: '发布岗位', exact: true }).click();
   const { data: job } = await (await createdJob).json();
   await expect(page.getByLabel('所属岗位').getByRole('option', { name: title, exact: true })).toHaveCount(1);

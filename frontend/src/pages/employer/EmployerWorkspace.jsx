@@ -36,11 +36,11 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     setLoading(true);
     setLoadError('');
     Promise.all([
-      employerApi.getCompany(controller.signal).catch((failure) => {
+      employerApi.getCompany(user.id, controller.signal).catch((failure) => {
         if (failure.status === 404) return null; // No profile yet; the form starts empty.
         throw failure;
       }),
-      employerApi.listJobs(controller.signal),
+      employerApi.listJobs(user.id, controller.signal),
     ])
       .then(([profile, list]) => {
         if (controller.signal.aborted) return;
@@ -50,13 +50,17 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       .catch((failure) => {
         if (controller.signal.aborted) return;
         if (failure.status === 401) onLoggedOut();
-        else setLoadError(failure.message);
+        else setLoadError(failureText(failure));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, user.id]);
+
+  function failureText(failure) {
+    return failure.code === 'workspace_account_changed' ? t('employer.accountChanged') : failure.message;
+  }
 
   function handleFailure(failure, setResult) {
     if (failure.status === 401) {
@@ -67,7 +71,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       setResult({ error: t('employer.deleteBlocked') });
       return;
     }
-    setResult({ error: failure.message, fields: failure.fields });
+    setResult({ error: failureText(failure), fields: failure.fields });
   }
 
   async function saveCompany(event) {
@@ -76,7 +80,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     setCompanyBusy(true);
     setCompanyResult({});
     try {
-      const saved = await employerApi.saveCompany({
+      const saved = await employerApi.saveCompany(user.id, {
         company_name: company.company_name,
         description: company.description,
       });
@@ -95,7 +99,7 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
     setJobBusy(true);
     setJobResult({});
     try {
-      const created = await employerApi.createJob({
+      const created = await employerApi.createJob(user.id, {
         title: draft.title,
         description: draft.description,
         required_skills: splitSkills(draft.skills),

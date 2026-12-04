@@ -4,27 +4,23 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from common.permissions import IsEmployer
+from common.permissions import IsEmployer, require_workspace_owner
 from employers.models import CompanyProfile
 from employers.serializers import CompanyProfileSerializer, CompanyProfileWriteSerializer
 
 
 class CompanyProfileView(APIView):
-    """Read and replace the signed-in employer's own company profile.
-
-    There is one profile per Employer account and no profile identifier in the
-    URL, so a caller cannot address somebody else's company at all. A missing
-    profile returns ``404``; an account without the Employer role returns
-    ``403`` from ``IsEmployer``.
-    """
+    """Read or replace the signed-in employer's company profile."""
 
     permission_classes = [IsAuthenticated, IsEmployer]
 
-    def get(self, request):
+    def get(self, request, employer_id=None):
+        require_workspace_owner(request.user, employer_id)
         profile = get_object_or_404(CompanyProfile, user=request.user)
         return Response({"data": CompanyProfileSerializer(profile).data})
 
-    def put(self, request):
+    def put(self, request, employer_id=None):
+        require_workspace_owner(request.user, employer_id)
         serializer = CompanyProfileWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         profile, created = CompanyProfile.objects.update_or_create(

@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.errors import JobHasDependents
-from common.permissions import IsEmployer, get_owned_object
+from common.permissions import IsEmployer, get_owned_object, require_workspace_owner
 from jobs.models import Job, RequiredSkill
 from jobs.serializers import JobPartialWriteSerializer, JobSerializer, JobWriteSerializer
 
@@ -35,11 +35,13 @@ class JobListCreateView(APIView):
 
     permission_classes = [IsAuthenticated, IsEmployer]
 
-    def get(self, request):
+    def get(self, request, employer_id=None):
+        require_workspace_owner(request.user, employer_id)
         jobs = Job.objects.with_skill_names().filter(employer=request.user)
         return Response({"data": [JobSerializer(job).data for job in jobs]})
 
-    def post(self, request):
+    def post(self, request, employer_id=None):
+        require_workspace_owner(request.user, employer_id)
         serializer = JobWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

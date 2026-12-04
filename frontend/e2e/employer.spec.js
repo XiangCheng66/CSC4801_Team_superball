@@ -4,13 +4,16 @@ const stamp = Date.now().toString().slice(-6);
 const title = `E2E Engineer ${stamp}`;
 const renamed = `E2E Senior Engineer ${stamp}`;
 
-test('employer maintains the company profile and job postings', async ({ page }) => {
+async function signInEmployer(page, username, displayName) {
   await page.goto('/');
-  await page.getByLabel('用户名', { exact: true }).fill('employer1');
+  await page.getByLabel('用户名', { exact: true }).fill(username);
   await page.getByLabel('密码', { exact: true }).fill('LocalDemo!2026');
   await page.getByRole('button', { name: '登录账号', exact: true }).click();
+  await expect(page.getByRole('heading', { name: `你好，${displayName}` })).toBeVisible();
+}
 
-  await expect(page.getByRole('heading', { name: '你好，Demo Employer 1' })).toBeVisible();
+test('employer maintains the company profile and job postings', async ({ page }) => {
+  await signInEmployer(page, 'employer1', 'Demo Employer 1');
 
   await page.getByLabel('公司名称').fill('Superball Labs');
   await page.getByLabel('公司简介').fill('We build matching tools.');
@@ -40,11 +43,7 @@ test('employer maintains the company profile and job postings', async ({ page })
 
 test('employer workspace stays usable on a phone viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await page.getByLabel('用户名', { exact: true }).fill('employer1');
-  await page.getByLabel('密码', { exact: true }).fill('LocalDemo!2026');
-  await page.getByRole('button', { name: '登录账号', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '你好，Demo Employer 1' })).toBeVisible();
+  await signInEmployer(page, 'employer1', 'Demo Employer 1');
 
   const longTitle = 'W'.repeat(200 - stamp.length) + stamp;
   const row = page.locator('.employer-workspace .job-list > li').filter({
@@ -71,4 +70,36 @@ test('employer workspace stays usable on a phone viewport', async ({ page }) => 
   await page.screenshot({ path: 'test-results/employer-mobile.png', fullPage: true });
   await row.getByRole('button', { name: '删除', exact: true }).click();
   await expect(row).toHaveCount(0);
+});
+
+test('switching employer accounts in another tab leaves both stale writes rejected', async ({ page, context }) => {
+  await signInEmployer(page, 'employer1', 'Demo Employer 1');
+  const name = page.getByLabel('公司名称');
+  await expect(name).toHaveValue('Superball Labs');
+  await name.fill('Unsaved first employer company');
+  await page.getByLabel('岗位标题', { exact: true }).fill('Unsaved first employer job');
+  await page.getByLabel('岗位描述', { exact: true }).fill('Draft description');
+
+  const otherTab = await context.newPage();
+  try {
+    await otherTab.goto('/');
+    await otherTab.getByRole('button', { name: '退出登录' }).click();
+    await signInEmployer(otherTab, 'employer2', 'Demo Employer 2');
+    const read = async (path) => (await (await otherTab.request.get(path)).json()).data;
+    const companyBefore = await read('/api/employer/company/');
+    const jobsBefore = await read('/api/employer/jobs/');
+
+    await page.getByRole('button', { name: '保存公司资料' }).click();
+    await page.getByRole('button', { name: '发布岗位', exact: true }).click();
+    await expect(page.getByText('当前登录账号已变更。请先刷新账号信息，再继续编辑。', { exact: true })).toHaveCount(2);
+    await expect(name).toHaveValue('Unsaved first employer company');
+    expect(await read('/api/employer/company/')).toEqual(companyBefore);
+    expect(await read('/api/employer/jobs/')).toEqual(jobsBefore);
+
+    await page.getByRole('button', { name: '刷新账号信息' }).click();
+    await expect(page.getByRole('heading', { name: '你好，Demo Employer 2' })).toBeVisible();
+    await expect(name).toHaveValue(companyBefore.company_name);
+  } finally {
+    await otherTab.close();
+  }
 });
