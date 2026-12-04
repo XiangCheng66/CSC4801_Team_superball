@@ -21,7 +21,13 @@ cd CSC4801_superball
 
 从示例创建本地配置。Windows PowerShell 使用 `Copy-Item .env.example .env`，macOS 或 Linux 使用 `cp .env.example .env`。已有配置时保留原文件。
 
-把 `.env` 中的 `DJANGO_SECRET_KEY` 和 `POSTGRES_PASSWORD` 替换为各自独立的随机值。Django 密钥至少 50 字符，可用密码管理器生成。
+新建本地环境时，生成两个互相独立的 64 字符随机十六进制值。
+
+```sh
+docker run --rm python:3.12-slim-bookworm python -c "from secrets import token_hex; print(token_hex(32)); print(token_hex(32))"
+```
+
+本机已安装 Python 时，可直接运行其中的 `python -c` 部分。将第一行填入 `.env` 的 `DJANGO_SECRET_KEY`，第二行填入 `POSTGRES_PASSWORD`。Django 密钥至少 50 字符。使用密码管理器时，将生成字符限制为十六进制字符，避免 Compose 对未加引号的值中的美元符号进行变量替换。
 
 | 变量 | 本地配置 |
 |---|---|
