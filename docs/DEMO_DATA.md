@@ -25,11 +25,11 @@ docker compose exec -T app python manage.py seed_demo
 Booking → InterviewSlot → Application → Job(+RequiredSkill) → CompanyProfile → CandidateProfile → e2e_ 前缀账号
 ```
 
-保留：`django_migrations`、`session` 之外的普通账号会被 `e2e_` 规则清理；五个保留演示账号会被重建并重置密码。
+迁移记录、会话和其他普通账号保留。`e2e_` 前缀账号会被清理。五个保留用户名按数据库的小写规则查找，恢复为下列用户名并重置演示密码。
 
 ## 数据集
 
-账号（密码 `LocalDemo!2026`，邮箱 `<username>@example.test`）：
+本地演示账号使用表中的用户名和密码 `LocalDemo!2026` 登录。默认邮箱为 `<username>@example.test`，若邮箱被其他账号占用，演示账号使用第一个可用的 `<username>+demoN@example.test` 邮箱，原账号邮箱保留。
 
 | 账号 | 角色 | 技能 |
 |---|---|---|
