@@ -78,6 +78,23 @@ def test_fp_sched_2_eligible_booking(case):
     assert [x['id'] for x in client(case['employer']).get('/api/slots/?available=true').json()['data']] == [case['slots'][1].pk]
 
 
+def test_fp_sched_2_slot_list_offers_only_unbooked_future_slots(case):
+    # Both extra slots belong to the same employer, so the employer predicate
+    # cannot hide them: availability and the past bound must.
+    past = InterviewSlot.objects.create(
+        job=case['slots'][0].job,
+        start_at=timezone.now() - timedelta(hours=2),
+        end_at=timezone.now() - timedelta(hours=2) + timedelta(minutes=30),
+    )
+    Booking.objects.create(application=case['apps'][1], slot=case['slots'][0])
+
+    path = f"/api/booking-applications/{case['apps'][0].pk}/slots/"
+    offered = [x['id'] for x in client(case['candidate']).get(path).json()['data']]
+
+    assert offered == [case['slots'][1].pk]
+    assert {past.pk, case['slots'][0].pk}.isdisjoint(offered)
+
+
 @pytest.mark.parametrize('status', ['Pending', 'Accepted', 'Rejected'])
 def test_fp_sched_2_ineligible_booking(case, status):
     app = case['apps'][0]

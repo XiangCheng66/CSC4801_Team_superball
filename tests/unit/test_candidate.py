@@ -175,6 +175,24 @@ def test_resume_first_save_and_large_raw_text_preserve_other_fields(candidate_us
     assert fresh.get("/api/candidate/profile/").json()["data"]["skills"] == []
 
 
+def test_fp_cand_3_resume_view_serves_only_the_callers_profile():
+    # The decoy owns the lowest primary key, so an unfiltered lookup that just
+    # takes the first profile would hand back the wrong candidate's resume.
+    decoy = get_user_model().objects.create_user(
+        username="resume_decoy", email="resume_decoy@example.test", role="Candidate",
+    )
+    owner = get_user_model().objects.create_user(
+        username="resume_owner", email="resume_owner@example.test", role="Candidate",
+    )
+    CandidateProfile.objects.create(user=decoy, skills=[], resume_text="DECOY SENTINEL")
+    CandidateProfile.objects.create(user=owner, skills=[], resume_text="OWN RESUME")
+
+    api = APIClient()
+    api.force_login(owner)
+
+    assert api.get("/api/candidate/resume/").json()["data"] == {"user_id": owner.pk, "resume_text": "OWN RESUME"}
+
+
 @pytest.mark.parametrize("skills,expected", [
     (["Python", "SQL"], 100), (["Python"], 50), (["Rust"], 0), ([], 0),
 ])

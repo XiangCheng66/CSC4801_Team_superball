@@ -172,6 +172,21 @@ def test_fp_emp_3_list_is_empty_without_applications(client, employer):
     assert response.json()["data"] == []
 
 
+def test_fp_emp_3_list_returns_only_the_requested_postings_applicants(client, employer):
+    # Two postings by the same employer: the ownership check passes for both,
+    # so only the job predicate keeps the rows apart.
+    viewed = make_job(employer, title="Viewed role")
+    other = make_job(employer, title="Other role")
+    inside = make_candidate("cand_viewed", "Viewed", ["python"])
+    outside = make_candidate("cand_sibling_posting", "Sibling", ["python"])
+    make_application(viewed, inside)
+    make_application(other, outside)
+
+    rows = signed_in(client, employer).get(applicants_url(viewed)).json()["data"]
+
+    assert [row["candidate_id"] for row in rows] == [inside.pk]
+
+
 # --- applicant list boundaries ------------------------------------------------
 
 
