@@ -83,9 +83,11 @@ await apiRequest('/api/auth/logout/', { method: 'POST' });
 | 404 | `not_found` | 公司资料未创建，或岗位不存在 |
 | 409 | `job_has_dependents` | 岗位仍有申请或面试时段，删除被拒且数据不变 |
 
-注册字段包括 `username`（3～150 字符）、`email`（原值及转小写后均最多 254 字符）、`password`（8～128 字符且通过 Django 密码校验）、`role`（严格为 `Candidate` 或 `Employer`），以及可选的 `display_name`（最多 100 字符）。省略显示名称或传入空白时，使用规范化后用户名的前 100 个字符作为显示名称。未知字段拒绝。用户名与邮箱在数据库中不区分大小写唯一，邮箱保存为小写。
+注册字段包括 `username`（3～150 字符）、`email`（原值及转小写后均最多 254 字符）、`password`（8～128 字符，不含 CR 或 LF，且通过 Django 密码校验）、`role`（严格为 `Candidate` 或 `Employer`），以及可选的 `display_name`（最多 100 字符）。省略显示名称或传入空白时，使用规范化后用户名的前 100 个字符作为显示名称。未知字段拒绝。用户名与邮箱在数据库中不区分大小写唯一，邮箱保存为小写。
 
 登录字段仅为 `username`、`password`；用户名查找使用与数据库唯一约束一致的小写规则。公开账号字段严格限定为 `id/username/email/display_name/role`，不返回密码哈希、会话 ID 或内部权限标志。
+
+登录接口按原样校验密码。已有账号的密码哈希不受注册规则调整影响。
 
 ## 错误约定
 

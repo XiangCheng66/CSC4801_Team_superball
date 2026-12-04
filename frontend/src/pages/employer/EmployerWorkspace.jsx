@@ -150,6 +150,9 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
       onSchedulingChanged?.();
     } catch (failure) {
       handleFailure(failure, setJobResult);
+      if (failure.code === 'job_has_dependents' && applicantRequest.current?.jobId === job.id) {
+        void loadApplicants(job.id);
+      }
     } finally {
       setJobBusy(false);
     }
@@ -362,11 +365,13 @@ export default function EmployerWorkspace({ user, onLoggedOut, embedded = false,
                   </div>
                   {applicantsJob === job.id && (
                     <div className="applicant-panel">
-                      <h4>{t('employer.applicantsTitle', { count: applicants.length })}</h4>
+                      {(!applicantsResult.error || applicants.length > 0) && (
+                        <h4>{t('employer.applicantsTitle', { count: applicants.length })}</h4>
+                      )}
                       {applicantsBusy && <p className="hint" role="status">{t('employer.processing')}</p>}
                       {applicantsResult.notice && <p className="notice" role="status">{applicantsResult.notice}</p>}
                       {applicantsResult.error && <p className="error" role="alert">{applicantsResult.error}</p>}
-                      {!applicantsBusy && applicants.length === 0 && (
+                      {!applicantsBusy && !applicantsResult.error && applicants.length === 0 && (
                         <p className="hint">{t('employer.noApplicants')}</p>
                       )}
                       {applicants.length > 0 && (
