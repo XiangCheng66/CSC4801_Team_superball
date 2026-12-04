@@ -267,6 +267,22 @@ const applicant = {
   updated_at: '2026-11-03T00:00:00Z',
 };
 
+it('reloads the open applicants panel when a dependent blocks job deletion', async () => {
+  employerApi.listJobs.mockResolvedValue([job]);
+  employerApi.listApplicants.mockResolvedValueOnce([]).mockResolvedValue([applicant]);
+  employerApi.deleteJob.mockRejectedValue(new ApiError('Job has dependents.', { status: 409, code: 'job_has_dependents' }));
+  renderWorkspace();
+
+  fireEvent.click(await screen.findByRole('button', { name: '申请人', exact: true }));
+  await screen.findByText('还没有人投递这个岗位。');
+  fireEvent.click(screen.getByRole('button', { name: '删除', exact: true }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('该岗位仍有申请或面试时段，无法删除。');
+  expect(await screen.findByText(applicant.display_name)).toBeVisible();
+  expect(screen.queryByText('还没有人投递这个岗位。')).not.toBeInTheDocument();
+  expect(employerApi.listApplicants.mock.calls).toEqual([[job.id], [job.id]]);
+});
+
 it('lists applicants with score, skills and status for an owned posting', async () => {
   employerApi.listJobs.mockResolvedValue([job]);
   employerApi.listApplicants.mockResolvedValue([applicant]);
@@ -409,7 +425,7 @@ it('refreshes the applicant ranking when a status update returns a changed match
   expect(employerApi.listApplicants.mock.calls).toEqual([[job.id], [job.id]]);
 });
 
-it('surfaces a failed applicant load without dropping the posting', async () => {
+it('surfaces a failed applicant load without claiming that there are no applicants', async () => {
   employerApi.listJobs.mockResolvedValue([job]);
   employerApi.listApplicants.mockRejectedValue(new ApiError('面试时段服务不可用', { status: 500 }));
   renderWorkspace();
@@ -419,6 +435,8 @@ it('surfaces a failed applicant load without dropping the posting', async () => 
 
   expect(await screen.findByRole('alert')).toHaveTextContent('面试时段服务不可用');
   expect(screen.getByText('Backend Engineer')).toBeInTheDocument();
+  expect(screen.queryByText('还没有人投递这个岗位。')).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /申请人.*0/ })).not.toBeInTheDocument();
 });
 
 it('collapses the applicant panel when the toggle is pressed again', async () => {
