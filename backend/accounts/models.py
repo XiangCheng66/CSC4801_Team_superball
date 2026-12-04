@@ -5,7 +5,8 @@ from django.db.models.functions import Lower
 
 class AccountManager(UserManager):
     def get_by_natural_key(self, username):
-        return self.get(username__iexact=username)
+        # The lookup must use the same folding expression as the unique index.
+        return self.alias(username_lower=Lower("username")).get(username_lower=Lower(models.Value(username)))
 
     def create_user(self, username, email=None, password=None, **extra_fields):
         return super().create_user(username.strip(), (email or "").strip().lower(), password, **extra_fields)
